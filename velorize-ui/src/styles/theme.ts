@@ -1,53 +1,63 @@
 import { createTheme } from '@mui/material/styles';
 
-// Velorize brand colors - Updated for Priority Expiration Dashboard
+// Layout constants
+export const SIDEBAR_WIDTH = 280;
+export const SIDEBAR_COLLAPSED = 64;
+export const HEADER_HEIGHT = 64;
+
+// Sidebar design tokens
+export const SIDEBAR_ACTIVE_BG = '#F0FDFA';
+export const SIDEBAR_ACTIVE_COLOR = '#0D9488';
+export const SIDEBAR_HOVER_BG = '#F0FDFA';
+export const SIDEBAR_TEXT = '#6B7280';
+export const SIDEBAR_TEXT_ACTIVE = '#1F2937';
+
 const theme = createTheme({
   palette: {
     primary: {
-      main: '#3B82F6', // Blue 500
-      light: '#60A5FA',
-      dark: '#2563EB',
+      main: '#0D9488',
+      light: '#2DD4BF',
+      dark: '#0F766E',
       contrastText: '#fff',
     },
     secondary: {
-      main: '#64748B', // Slate 500
-      light: '#94A3B8',
-      dark: '#475569',
+      main: '#6B7280',
+      light: '#9CA3AF',
+      dark: '#4B5563',
       contrastText: '#fff',
     },
     success: {
-      main: '#10B981', // Emerald 500
+      main: '#10B981',
       light: '#6EE7B7',
       dark: '#059669',
     },
     warning: {
-      main: '#F59E0B', // Amber 500
+      main: '#F59E0B',
       light: '#FCD34D',
       dark: '#D97706',
     },
     error: {
-      main: '#DC2626', // Red 600 - Critical emphasis
+      main: '#EF4444',
       light: '#FCA5A5',
-      dark: '#B91C1C',
+      dark: '#DC2626',
     },
     background: {
-      default: '#F8FAFC', // Slate 50
+      default: '#F0FDFA',
       paper: '#FFFFFF',
     },
     text: {
-      primary: '#0F172A', // Slate 900
-      secondary: '#64748B', // Slate 500
-      disabled: '#CBD5E1', // Slate 300
+      primary: '#1F2937',
+      secondary: '#6B7280',
+      disabled: '#D1D5DB',
     },
-    divider: '#E2E8F0', // Slate 200
+    divider: '#CCFBF1',
   },
   typography: {
     fontFamily: [
-      'Inter',
+      '"DM Sans"',
       '-apple-system',
       'BlinkMacSystemFont',
       '"Segoe UI"',
-      'Roboto',
       'sans-serif',
     ].join(','),
     h1: {
@@ -81,7 +91,7 @@ const theme = createTheme({
     },
   },
   shape: {
-    borderRadius: 12, // Softer corners
+    borderRadius: 16,
   },
   components: {
     MuiButton: {
@@ -89,29 +99,30 @@ const theme = createTheme({
         root: {
           textTransform: 'none',
           fontWeight: 600,
-          borderRadius: '8px',
+          borderRadius: '10px',
           boxShadow: 'none',
           padding: '8px 16px',
           '&:hover': {
-            boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+            boxShadow: '0 2px 8px rgba(13, 148, 136, 0.15)',
           },
         },
         containedPrimary: {
+          background: 'linear-gradient(135deg, #0D9488 0%, #2DD4BF 100%)',
           '&:hover': {
-            backgroundColor: '#2563EB',
+            background: 'linear-gradient(135deg, #0F766E 0%, #0D9488 100%)',
           },
         },
         containedError: {
-          background: 'linear-gradient(135deg, #DC2626 0%, #B91C1C 100%)',
+          background: 'linear-gradient(135deg, #EF4444 0%, #DC2626 100%)',
           '&:hover': {
-            background: 'linear-gradient(135deg, #B91C1C 0%, #991B1B 100%)',
+            background: 'linear-gradient(135deg, #DC2626 0%, #B91C1C 100%)',
           },
         },
         outlined: {
-          borderColor: '#E2E8F0',
+          borderColor: '#CCFBF1',
           '&:hover': {
-            borderColor: '#CBD5E1',
-            backgroundColor: '#F8FAFC',
+            borderColor: '#2DD4BF',
+            backgroundColor: '#F0FDFA',
           },
         },
       },
@@ -119,10 +130,10 @@ const theme = createTheme({
     MuiCard: {
       styleOverrides: {
         root: {
-          boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.1)',
-          border: '1px solid #E2E8F0',
+          boxShadow: '0 1px 3px rgba(13, 148, 136, 0.06), 0 1px 2px rgba(0,0,0,0.04)',
+          border: '1px solid #CCFBF1',
           backgroundImage: 'none',
-          borderRadius: '12px',
+          borderRadius: '16px',
         },
       },
     },
@@ -132,7 +143,7 @@ const theme = createTheme({
           backgroundImage: 'none',
         },
         outlined: {
-          border: '1px solid #E2E8F0',
+          border: '1px solid #CCFBF1',
         },
       },
     },
@@ -142,15 +153,15 @@ const theme = createTheme({
           fontWeight: 600,
           fontSize: '0.75rem',
         },
-        filledSuccess: {
+        colorSuccess: {
           backgroundColor: '#D1FAE5',
           color: '#065F46',
         },
-        filledWarning: {
+        colorWarning: {
           backgroundColor: '#FFFBEB',
           color: '#92400E',
         },
-        filledError: {
+        colorError: {
           backgroundColor: '#FEF2F2',
           color: '#991B1B',
         },
@@ -173,19 +184,59 @@ const theme = createTheme({
     MuiAppBar: {
       styleOverrides: {
         root: {
-          backgroundColor: '#191f2d',
-          color: '#FFFFFF',
+          backgroundColor: '#FFFFFF',
+          color: '#1F2937',
         },
       },
     },
     MuiToolbar: {
       styleOverrides: {
         root: {
-          backgroundColor: '#191f2d',
+          backgroundColor: '#FFFFFF',
+        },
+      },
+    },
+    MuiTextField: {
+      styleOverrides: {
+        root: {
+          '& .MuiOutlinedInput-root': {
+            borderRadius: '10px',
+            '& fieldset': {
+              borderColor: '#CCFBF1',
+            },
+            '&:hover fieldset': {
+              borderColor: '#2DD4BF',
+            },
+            '&.Mui-focused fieldset': {
+              borderColor: '#0D9488',
+            },
+          },
+        },
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: {
+          borderRadius: '16px',
+          border: '1px solid #CCFBF1',
+        },
+      },
+    },
+    MuiSelect: {
+      styleOverrides: {
+        root: {
+          borderRadius: '10px',
         },
       },
     },
   },
 });
+
+export const DASHBOARD_PALETTE = {
+  lightGrey: '#F0FDFA',
+  teal: '#2DD4BF',
+  blue: '#0D9488',
+  darkNavy: '#1F2937',
+};
 
 export default theme;

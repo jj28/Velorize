@@ -258,7 +258,7 @@ export function StrategicOrderingChart() {
             left: 60,
           }}
         >
-          <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+          <CartesianGrid strokeDasharray="3 3" stroke="#CCFBF1" />
           <XAxis
             type="number"
             dataKey="trlt"
@@ -287,7 +287,7 @@ export function StrategicOrderingChart() {
             stroke="#64748B"
           />
           <Tooltip content={<CustomTooltip />} cursor={{ strokeDasharray: '3 3' }} />
-          
+
           {/* Reference lines for risk zones */}
           <ReferenceLine
             segment={[{ x: 0, y: 0 }, { x: 30, y: 200 }]}
@@ -301,7 +301,7 @@ export function StrategicOrderingChart() {
               fontSize: 10,
             }}
           />
-          
+
           <Scatter name="Products" data={data}>
             {data.map((entry, index) => (
               <Cell key={`cell-${index}`} fill={getRiskColor(entry.riskZone)} />

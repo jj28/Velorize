@@ -54,10 +54,10 @@ export const ProductProjectionCard: React.FC<ProductProjectionCardProps> = ({ pr
               {product.name}
             </Typography>
           </Box>
-          <Chip 
-            label={product.status} 
-            color={getStatusColor(product.status)} 
-            size="small" 
+          <Chip
+            label={product.status}
+            color={getStatusColor(product.status)}
+            size="small"
             icon={<TrendingUp />}
             sx={{ fontWeight: 600 }}
           />
@@ -95,7 +95,7 @@ export const ProductProjectionCard: React.FC<ProductProjectionCardProps> = ({ pr
         <Box sx={{ height: 160, mb: 2 }}>
           <TrajectoryChart data={product.trajectory} height={160} mini />
         </Box>
-        
+
         {/* Legend / Chart Footer */}
         <Box sx={{ display: 'flex', justifyContent: 'center', gap: 2, mb: 3 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -103,7 +103,7 @@ export const ProductProjectionCard: React.FC<ProductProjectionCardProps> = ({ pr
             <Typography variant="caption" color="text.secondary">Incoming</Typography>
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <Box sx={{ width: 8, height: 2, bgcolor: '#2563EB' }} />
+            <Box sx={{ width: 8, height: 2, bgcolor: '#0D9488' }} />
             <Typography variant="caption" color="text.secondary">Proj. SOH</Typography>
           </Box>
         </Box>

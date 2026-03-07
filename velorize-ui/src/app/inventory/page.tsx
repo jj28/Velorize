@@ -1,568 +1,278 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
-  Container,
-  Typography,
   Box,
+  Alert,
+  Grid,
   Button,
   TextField,
-  InputAdornment,
-  Card,
-  CardContent,
-  Grid,
-  Chip,
-  Alert,
-  Tabs,
-  Tab,
-  Badge,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Typography,
 } from '@mui/material';
-import {
-  Search,
-  Add,
-  Warning,
-  Inventory as InventoryIcon,
-  TrendingDown,
-  Schedule,
-  AttachMoney,
-} from '@mui/icons-material';
-import { DataGrid, GridColDef, GridActionsCellItem } from '@mui/x-data-grid';
+import { DataGrid, GridColDef } from '@mui/x-data-grid';
+import { Add, SwapHoriz } from '@mui/icons-material';
+import { Inventory as InventoryIcon, Warning, CheckCircle } from '@mui/icons-material';
+import { useAuthStore } from '../../store/authStore';
+import { useRouter } from 'next/navigation';
+import { PageHeader, StatCard, StatCardSkeleton, StatusChip, FormDialog } from '@/components/common';
+import { inventoryApi, rawMaterialsApi, storageLocationsApi } from '../../lib/api/apiClient';
+import type { InventoryBatch, RawMaterial, StorageLocation } from '@/types/planning';
 import toast from 'react-hot-toast';
-import { AdjustStockDialog } from '@/components/inventory/AdjustStockDialog';
 
-interface StockItem {
-  id: number;
-  product_id: number;
-  product_code: string;
-  product_name: string;
-  location: string;
-  quantity_available: number;
-  unit_cost: number;
-  total_cost: number;
-  lot_number?: string;
-  expiry_date?: string;
-  reorder_level: number;
-  status: 'ADEQUATE' | 'LOW' | 'CRITICAL' | 'EXPIRED';
-}
-
-interface InventoryAlert {
-  id: string;
-  type: 'stock_out' | 'critical_low' | 'reorder' | 'expired' | 'expiring';
-  product_code: string;
-  product_name: string;
-  location: string;
-  current_stock: number;
-  reorder_level?: number;
-  expiry_date?: string;
-  urgency: 'critical' | 'high' | 'medium';
-}
+const STOCK_CATEGORIES = ['Unrestricted', 'Quality Check', 'Blocked'];
+const DEFAULT_STORAGE_LOCATIONS = ['Dry Store', 'Cold Room', 'Freezer', 'Ambient Shelf', 'Staging Area'];
 
 export default function InventoryPage() {
-  const [activeTab, setActiveTab] = useState(0);
-  const [items, setItems] = useState<StockItem[]>([]);
-  const [adjustStockDialogOpen, setAdjustStockDialogOpen] = useState(false);
-  const [stockItems, setStockItems] = useState<StockItem[]>([]);
-  const [alerts, setAlerts] = useState<InventoryAlert[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
+  const { isAuthenticated } = useAuthStore();
+  const router = useRouter();
+  const [data, setData] = useState<InventoryBatch[]>([]);
+  const [rmList, setRmList] = useState<RawMaterial[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [filterRm, setFilterRm] = useState<string>('');
+  const [filterCategory, setFilterCategory] = useState<string>('');
 
-  useEffect(() => {
-    loadInventoryData();
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [form, setForm] = useState({
+    rm_id: '',
+    quantity_received: '',
+    received_date: new Date().toISOString().split('T')[0],
+    expiry_date: '',
+    stock_category: 'Unrestricted',
+    storage_location: '',
+  });
+  const [saving, setSaving] = useState(false);
+
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveBatch, setMoveBatch] = useState<InventoryBatch | null>(null);
+  const [moveForm, setMoveForm] = useState({ target_category: '', target_location: '', quantity: '', reason: '' });
+  const [moving, setMoving] = useState(false);
+
+  const [storageLocations, setStorageLocations] = useState<StorageLocation[]>([]);
+
+  useEffect(() => { if (!isAuthenticated) router.push('/login'); }, [isAuthenticated, router]);
+
+  const loadLookups = useCallback(async () => {
+    const [rmResult, locResult] = await Promise.allSettled([
+      rawMaterialsApi.list(),
+      storageLocationsApi.list({ active_only: true }),
+    ]);
+    if (rmResult.status === 'fulfilled') setRmList(rmResult.value);
+    if (locResult.status === 'fulfilled') setStorageLocations(locResult.value);
   }, []);
 
-  const loadInventoryData = async () => {
+  useEffect(() => { if (isAuthenticated) loadLookups(); }, [isAuthenticated, loadLookups]);
+
+  const loadData = useCallback(async () => {
     try {
-      setLoading(true);
-      
-      // Mock data - replace with actual API calls
-      const mockStockItems: StockItem[] = [
-        {
-          id: 1,
-          product_id: 1,
-          product_code: 'PRD-001',
-          product_name: 'Nasi Lemak Sauce',
-          location: 'WAREHOUSE-A',
-          quantity_available: 85,
-          unit_cost: 5.20,
-          total_cost: 442,
-          lot_number: 'LOT-2024-001',
-          expiry_date: '2024-12-31',
-          reorder_level: 100,
-          status: 'LOW',
-        },
-        {
-          id: 2,
-          product_id: 2,
-          product_code: 'PRD-002',
-          product_name: 'Coconut Milk Powder',
-          location: 'WAREHOUSE-A',
-          quantity_available: 150,
-          unit_cost: 8.50,
-          total_cost: 1275,
-          lot_number: 'LOT-2024-002',
-          reorder_level: 50,
-          status: 'ADEQUATE',
-        },
-        {
-          id: 3,
-          product_id: 3,
-          product_code: 'PRD-003',
-          product_name: 'Rendang Curry Paste',
-          location: 'WAREHOUSE-B',
-          quantity_available: 15,
-          unit_cost: 11.20,
-          total_cost: 168,
-          lot_number: 'LOT-2024-003',
-          expiry_date: '2024-06-30',
-          reorder_level: 75,
-          status: 'CRITICAL',
-        },
-        {
-          id: 4,
-          product_id: 4,
-          product_code: 'PRD-004',
-          product_name: 'Palm Oil',
-          location: 'WAREHOUSE-A',
-          quantity_available: 0,
-          unit_cost: 3.50,
-          total_cost: 0,
-          lot_number: 'LOT-2024-004',
-          expiry_date: '2024-05-15',
-          reorder_level: 200,
-          status: 'EXPIRED',
-        },
-      ];
+      setLoading(true); setError(null);
+      const params: { rm_id?: number; stock_category?: string } = {};
+      if (filterRm) params.rm_id = Number(filterRm);
+      if (filterCategory) params.stock_category = filterCategory;
+      setData(await inventoryApi.list(params));
+    } catch { setError('Failed to load inventory data.'); } finally { setLoading(false); }
+  }, [filterRm, filterCategory]);
 
-      const mockAlerts: InventoryAlert[] = [
-        {
-          id: '1',
-          type: 'critical_low',
-          product_code: 'PRD-003',
-          product_name: 'Rendang Curry Paste',
-          location: 'WAREHOUSE-B',
-          current_stock: 15,
-          reorder_level: 75,
-          urgency: 'critical',
-        },
-        {
-          id: '2',
-          type: 'stock_out',
-          product_code: 'PRD-004',
-          product_name: 'Palm Oil',
-          location: 'WAREHOUSE-A',
-          current_stock: 0,
-          reorder_level: 200,
-          urgency: 'critical',
-        },
-        {
-          id: '3',
-          type: 'reorder',
-          product_code: 'PRD-001',
-          product_name: 'Nasi Lemak Sauce',
-          location: 'WAREHOUSE-A',
-          current_stock: 85,
-          reorder_level: 100,
-          urgency: 'high',
-        },
-        {
-          id: '4',
-          type: 'expiring',
-          product_code: 'PRD-003',
-          product_name: 'Rendang Curry Paste',
-          location: 'WAREHOUSE-B',
-          current_stock: 15,
-          expiry_date: '2024-06-30',
-          urgency: 'high',
-        },
-      ];
+  useEffect(() => { if (isAuthenticated) loadData(); }, [isAuthenticated, loadData]);
 
-      setStockItems(mockStockItems);
-      setAlerts(mockAlerts);
-    } catch (error) {
-      toast.error('Failed to load inventory data');
-    } finally {
-      setLoading(false);
+  const rmMap = useMemo(() => new Map(rmList.map((r) => [r.id, r.rm_name])), [rmList]);
+
+  const stats = useMemo(() => {
+    const unrestricted = data.filter((d) => d.stock_category === 'Unrestricted');
+    const totalQty = unrestricted.reduce((s, d) => s + Number(d.quantity_remaining), 0);
+    const expiringSoon = data.filter((d) => {
+      if (!d.expiry_date) return false;
+      const days = (new Date(d.expiry_date).getTime() - Date.now()) / (1000 * 60 * 60 * 24);
+      return days > 0 && days <= 7;
+    }).length;
+    const expired = data.filter((d) => d.expiry_date && new Date(d.expiry_date) <= new Date()).length;
+    return { total: data.length, totalQty, expiringSoon, expired };
+  }, [data]);
+
+  const handleReceive = async () => {
+    if (!form.rm_id || !form.quantity_received || !form.storage_location) {
+      toast.error('Please fill in all required fields'); return;
     }
+    try {
+      setSaving(true);
+      const result = await inventoryApi.receive({
+        rm_id: Number(form.rm_id),
+        quantity_received: Number(form.quantity_received),
+        quantity_remaining: Number(form.quantity_received),
+        received_date: form.received_date,
+        expiry_date: form.expiry_date || null,
+        stock_category: form.stock_category,
+        storage_location: form.storage_location,
+      });
+      toast.success(`Batch received: ${(result as InventoryBatch).batch_code}`);
+      setDialogOpen(false);
+      setForm({ rm_id: '', quantity_received: '', received_date: new Date().toISOString().split('T')[0], expiry_date: '', stock_category: 'Unrestricted', storage_location: '' });
+      loadData();
+    } catch { toast.error('Failed to receive batch'); } finally { setSaving(false); }
   };
 
-  const getStatusColor = (status: string) => {
-    const colors: Record<string, any> = {
-      'ADEQUATE': 'success',
-      'LOW': 'warning',
-      'CRITICAL': 'error',
-      'EXPIRED': 'error',
-    };
-    return colors[status] || 'default';
+  const handleOpenMove = (batch: InventoryBatch) => {
+    setMoveBatch(batch);
+    setMoveForm({ target_category: batch.stock_category, target_location: batch.storage_location, quantity: String(batch.quantity_remaining), reason: '' });
+    setMoveOpen(true);
   };
 
-  const getUrgencyColor = (urgency: string) => {
-    const colors: Record<string, any> = {
-      'critical': 'error',
-      'high': 'warning',
-      'medium': 'info',
-    };
-    return colors[urgency] || 'default';
+  const handleMove = async () => {
+    if (!moveBatch || !moveForm.target_category || !moveForm.quantity) {
+      toast.error('Please fill in target category and quantity'); return;
+    }
+    try {
+      setMoving(true);
+      await inventoryApi.move(moveBatch.id, {
+        target_category: moveForm.target_category,
+        quantity: Number(moveForm.quantity),
+        target_location: moveForm.target_location || undefined,
+        reason: moveForm.reason || undefined,
+      });
+      toast.success('Stock moved successfully');
+      setMoveOpen(false); loadData();
+    } catch { toast.error('Failed to move stock'); } finally { setMoving(false); }
   };
 
-  const stockColumns: GridColDef[] = [
+  const columns: GridColDef[] = [
+    { field: 'batch_code', headerName: 'Batch Code', flex: 1, minWidth: 140 },
+    { field: 'rm_id', headerName: 'Raw Material', flex: 1.3, minWidth: 160, valueGetter: (v: number) => rmMap.get(v) || `RM #${v}` },
+    { field: 'quantity_remaining', headerName: 'Qty Remaining', flex: 0.8, minWidth: 110, type: 'number', valueFormatter: (v: number) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 }) },
+    { field: 'received_date', headerName: 'Received', flex: 0.8, minWidth: 100, valueFormatter: (v: string) => new Date(v).toLocaleDateString() },
+    { field: 'expiry_date', headerName: 'Expiry', flex: 0.8, minWidth: 100, valueFormatter: (v: string | null) => (v ? new Date(v).toLocaleDateString() : '-') },
     {
-      field: 'product_code',
-      headerName: 'Product Code',
-      width: 120,
-    },
-    {
-      field: 'product_name',
-      headerName: 'Product Name',
-      width: 200,
-      flex: 1,
-    },
-    {
-      field: 'location',
-      headerName: 'Location',
-      width: 120,
-    },
-    {
-      field: 'quantity_available',
-      headerName: 'Available Qty',
-      width: 120,
-      type: 'number',
-    },
-    {
-      field: 'unit_cost',
-      headerName: 'Unit Cost',
-      width: 100,
-      renderCell: (params) => `RM ${params.value.toFixed(2)}`,
-    },
-    {
-      field: 'total_cost',
-      headerName: 'Total Value',
-      width: 120,
-      renderCell: (params) => `RM ${params.value.toFixed(2)}`,
-    },
-    {
-      field: 'lot_number',
-      headerName: 'Lot Number',
-      width: 120,
-    },
-    {
-      field: 'expiry_date',
-      headerName: 'Expiry Date',
-      width: 120,
+      field: 'stock_category', headerName: 'Category', flex: 0.8, minWidth: 110,
       renderCell: (params) => {
-        if (!params.value) return '-';
-        const expiryDate = new Date(params.value);
-        const today = new Date();
-        const daysUntilExpiry = Math.ceil((expiryDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-        
-        if (daysUntilExpiry < 0) {
-          return <Chip label="Expired" color="error" size="small" />;
-        } else if (daysUntilExpiry <= 30) {
-          return <Chip label={`${daysUntilExpiry} days`} color="warning" size="small" />;
-        }
-        return expiryDate.toLocaleDateString();
+        const cat = params.value as string;
+        const status = cat === 'Unrestricted' ? 'OK' : cat === 'Quality Check' ? 'LOW' : 'CRITICAL';
+        return <StatusChip status={status} label={cat} />;
       },
     },
+    { field: 'storage_location', headerName: 'Location', flex: 0.9, minWidth: 110 },
     {
-      field: 'status',
-      headerName: 'Status',
-      width: 100,
+      field: 'actions', headerName: 'Move', flex: 0.5, minWidth: 70, sortable: false, filterable: false,
       renderCell: (params) => (
-        <Chip
-          label={params.value}
-          color={getStatusColor(params.value)}
-          size="small"
-        />
+        <Button size="small" startIcon={<SwapHoriz />} onClick={() => handleOpenMove(params.row)} sx={{ minWidth: 'auto', px: 1, fontSize: '0.75rem' }}>Move</Button>
       ),
     },
   ];
-
-  const alertColumns: GridColDef[] = [
-    {
-      field: 'type',
-      headerName: 'Alert Type',
-      width: 120,
-      renderCell: (params) => {
-        const typeLabels: Record<string, string> = {
-          'stock_out': 'Stock Out',
-          'critical_low': 'Critical Low',
-          'reorder': 'Reorder',
-          'expired': 'Expired',
-          'expiring': 'Expiring Soon',
-        };
-        return typeLabels[params.value] || params.value;
-      },
-    },
-    {
-      field: 'product_code',
-      headerName: 'Product Code',
-      width: 120,
-    },
-    {
-      field: 'product_name',
-      headerName: 'Product Name',
-      width: 200,
-      flex: 1,
-    },
-    {
-      field: 'location',
-      headerName: 'Location',
-      width: 120,
-    },
-    {
-      field: 'current_stock',
-      headerName: 'Current Stock',
-      width: 120,
-      type: 'number',
-    },
-    {
-      field: 'reorder_level',
-      headerName: 'Reorder Level',
-      width: 120,
-      type: 'number',
-      renderCell: (params) => params.value || '-',
-    },
-    {
-      field: 'urgency',
-      headerName: 'Urgency',
-      width: 100,
-      renderCell: (params) => (
-        <Chip
-          label={params.value.toUpperCase()}
-          color={getUrgencyColor(params.value)}
-          size="small"
-        />
-      ),
-    },
-  ];
-
-  const filteredStockItems = stockItems.filter(item =>
-    item.product_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.product_code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.location.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const filteredAlerts = alerts.filter(alert =>
-    alert.product_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    alert.product_code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    alert.location.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const totalValue = stockItems.reduce((sum, item) => sum + item.total_cost, 0);
-  const criticalItems = alerts.filter(alert => alert.urgency === 'critical').length;
-  const lowStockItems = stockItems.filter(item => item.status === 'LOW' || item.status === 'CRITICAL').length;
-  const expiredItems = stockItems.filter(item => item.status === 'EXPIRED').length;
 
   return (
-    <Container maxWidth="xl" sx={{ py: 3 }}>
-      {/* Header */}
-      <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Box>
-          <Typography variant="h4" component="h1" gutterBottom>
-            Inventory Management
-          </Typography>
-          <Typography variant="body1" color="text.secondary">
-            Track stock levels, monitor expiry dates, and manage inventory across locations
-          </Typography>
-        </Box>
-        <Button
-          variant="contained"
-          startIcon={<Add />}
-          onClick={() => setAdjustStockDialogOpen(true)}
-        >
-          Adjust Stock
-        </Button>
-      </Box>
+    <Box>
+      <PageHeader
+        title="Inventory Batches"
+        subtitle="Track inventory batches by raw material, FIFO expiry, and stock categories."
+        breadcrumbs={[{ label: 'Operations', href: '/dashboard' }, { label: 'Inventory' }]}
+        onRefresh={loadData}
+        loading={loading}
+        actions={
+          <>
+            <FormControl size="small" sx={{ minWidth: 180 }}>
+              <InputLabel>Raw Material</InputLabel>
+              <Select value={filterRm} label="Raw Material" onChange={(e) => setFilterRm(e.target.value)}>
+                <MenuItem value="">All Materials</MenuItem>
+                {rmList.map((rm) => <MenuItem key={rm.id} value={String(rm.id)}>{rm.rm_name}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <FormControl size="small" sx={{ minWidth: 140 }}>
+              <InputLabel>Category</InputLabel>
+              <Select value={filterCategory} label="Category" onChange={(e) => setFilterCategory(e.target.value)}>
+                <MenuItem value="">All</MenuItem>
+                {STOCK_CATEGORIES.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <Button variant="contained" size="small" startIcon={<Add />} onClick={() => setDialogOpen(true)}>Receive Batch</Button>
+          </>
+        }
+      />
 
-      {/* Critical Alerts */}
-      {criticalItems > 0 && (
-        <Alert severity="error" sx={{ mb: 3 }}>
-          <Typography variant="subtitle2" gutterBottom>
-            Critical Inventory Alerts
-          </Typography>
-          <Typography variant="body2">
-            {criticalItems} items require immediate attention. Check the Alerts tab for details.
-          </Typography>
-        </Alert>
-      )}
+      {error && <Alert severity="warning" onClose={() => setError(null)} sx={{ mb: 2, borderRadius: '8px' }}>{error}</Alert>}
 
-      {/* Quick Stats */}
-      <Grid container spacing={3} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent sx={{ textAlign: 'center' }}>
-              <AttachMoney sx={{ fontSize: 40, color: 'success.main', mb: 1 }} />
-              <Typography variant="h6" fontWeight="bold">
-                RM {totalValue.toLocaleString()}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Total Inventory Value
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent sx={{ textAlign: 'center' }}>
-              <Badge badgeContent={criticalItems} color="error">
-                <Warning sx={{ fontSize: 40, color: 'error.main', mb: 1 }} />
-              </Badge>
-              <Typography variant="h6" fontWeight="bold" color="error.main">
-                {criticalItems}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Critical Alerts
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent sx={{ textAlign: 'center' }}>
-              <TrendingDown sx={{ fontSize: 40, color: 'warning.main', mb: 1 }} />
-              <Typography variant="h6" fontWeight="bold">
-                {lowStockItems}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Low Stock Items
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent sx={{ textAlign: 'center' }}>
-              <Schedule sx={{ fontSize: 40, color: 'error.main', mb: 1 }} />
-              <Typography variant="h6" fontWeight="bold">
-                {expiredItems}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Expired Items
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
+      <Grid container spacing={2.5} sx={{ mb: 3 }}>
+        {[
+          { title: 'TOTAL BATCHES', value: stats.total, icon: InventoryIcon, color: 'primary' as const, sub: 'Active batches' },
+          { title: 'TOTAL QTY', value: stats.totalQty.toLocaleString(undefined, { maximumFractionDigits: 0 }), icon: CheckCircle, color: 'success' as const, sub: 'Unrestricted stock' },
+          { title: 'EXPIRING (7D)', value: stats.expiringSoon, icon: Warning, color: 'warning' as const, sub: 'Within 7 days' },
+          { title: 'EXPIRED', value: stats.expired, icon: Warning, color: 'error' as const, sub: 'Past expiry' },
+        ].map((c) => (
+          <Grid item xs={12} sm={6} md={3} key={c.title}>
+            {loading ? <StatCardSkeleton /> : <StatCard title={c.title} value={c.value} icon={c.icon} color={c.color} subtitle={c.sub} />}
+          </Grid>
+        ))}
       </Grid>
 
-      {/* Search */}
-      <Card sx={{ mb: 3 }}>
-        <CardContent>
-          <TextField
-            fullWidth
-            placeholder="Search by product name, code, or location..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search />
-                </InputAdornment>
-              ),
-            }}
-          />
-        </CardContent>
-      </Card>
+      <Box sx={{ height: 550, width: '100%' }}>
+        <DataGrid rows={data} columns={columns} loading={loading} pageSizeOptions={[10, 25, 50]}
+          initialState={{ pagination: { paginationModel: { pageSize: 25 } }, sorting: { sortModel: [{ field: 'expiry_date', sort: 'asc' }] } }}
+          disableRowSelectionOnClick sx={{ borderRadius: '12px', border: '1px solid', borderColor: 'divider' }}
+        />
+      </Box>
 
-      {/* Tabs */}
-      <Card>
-        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
-          <Tabs value={activeTab} onChange={(e, newValue) => setActiveTab(newValue)}>
-            <Tab 
-              label={
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <InventoryIcon />
-                  Stock On Hand
-                </Box>
-              } 
-            />
-            <Tab 
-              label={
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Warning />
-                  Alerts
-                  {criticalItems > 0 && (
-                    <Chip 
-                      label={criticalItems} 
-                      color="error" 
-                      size="small" 
-                      sx={{ minWidth: 'auto', height: 20 }} 
-                    />
-                  )}
-                </Box>
-              } 
-            />
-          </Tabs>
-        </Box>
+      <FormDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSubmit={handleReceive} title="Receive Inventory Batch" subtitle="Batch code is auto-generated." loading={saving}>
+        <FormControl fullWidth required>
+          <InputLabel>Raw Material</InputLabel>
+          <Select value={form.rm_id} label="Raw Material" onChange={(e) => setForm({ ...form, rm_id: e.target.value })}>
+            {rmList.map((rm) => <MenuItem key={rm.id} value={String(rm.id)}>{rm.rm_name} ({rm.rm_sku})</MenuItem>)}
+          </Select>
+        </FormControl>
+        <TextField label="Quantity Received" value={form.quantity_received} onChange={(e) => setForm({ ...form, quantity_received: e.target.value })} required type="number" inputProps={{ min: 0, step: 0.01 }} fullWidth />
+        <TextField label="Received Date" type="date" value={form.received_date} onChange={(e) => setForm({ ...form, received_date: e.target.value })} fullWidth InputLabelProps={{ shrink: true }} />
+        <TextField label="Expiry Date (optional)" type="date" value={form.expiry_date} onChange={(e) => setForm({ ...form, expiry_date: e.target.value })} fullWidth InputLabelProps={{ shrink: true }} />
+        <FormControl fullWidth>
+          <InputLabel>Stock Category</InputLabel>
+          <Select value={form.stock_category} label="Stock Category" onChange={(e) => setForm({ ...form, stock_category: e.target.value })}>
+            {STOCK_CATEGORIES.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
+          </Select>
+        </FormControl>
+        <FormControl fullWidth required>
+          <InputLabel>Storage Location</InputLabel>
+          <Select value={form.storage_location} label="Storage Location" onChange={(e) => setForm({ ...form, storage_location: e.target.value })}>
+            {storageLocations.length > 0
+              ? storageLocations.map((loc) => <MenuItem key={loc.id} value={loc.name}>{loc.name}{loc.description ? ` — ${loc.description}` : ''}</MenuItem>)
+              : DEFAULT_STORAGE_LOCATIONS.map((name) => <MenuItem key={name} value={name}>{name}</MenuItem>)
+            }
+          </Select>
+        </FormControl>
+      </FormDialog>
 
-        {/* Stock On Hand Tab */}
-        {activeTab === 0 && (
-          <Box sx={{ height: 600, width: '100%' }}>
-            <DataGrid
-              rows={filteredStockItems}
-              columns={stockColumns}
-              loading={loading}
-              pageSize={25}
-              rowsPerPageOptions={[10, 25, 50]}
-              disableSelectionOnClick
-              sx={{
-                border: 0,
-                '& .MuiDataGrid-cell:focus': {
-                  outline: 'none',
-                },
-                '& .MuiDataGrid-row:hover': {
-                  backgroundColor: 'action.hover',
-                },
-                '& .MuiDataGrid-row': {
-                  '&.critical': {
-                    backgroundColor: 'error.light',
-                  },
-                  '&.low': {
-                    backgroundColor: 'warning.light',
-                  },
-                },
-              }}
-              getRowClassName={(params) => {
-                if (params.row.status === 'CRITICAL' || params.row.status === 'EXPIRED') {
-                  return 'critical';
-                }
-                if (params.row.status === 'LOW') {
-                  return 'low';
-                }
-                return '';
-              }}
-            />
-          </Box>
+      <Dialog open={moveOpen} onClose={() => setMoveOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: '12px' } }}>
+        <DialogTitle sx={{ fontWeight: 600 }}>Move Stock: {moveBatch?.batch_code}</DialogTitle>
+        {moveBatch && (
+          <DialogContent dividers>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+              <Typography variant="body2" color="text.secondary">Current: {moveBatch.stock_category} | {moveBatch.storage_location} | Qty: {Number(moveBatch.quantity_remaining).toFixed(1)}</Typography>
+              <FormControl fullWidth required>
+                <InputLabel>Target Category</InputLabel>
+                <Select value={moveForm.target_category} label="Target Category" onChange={(e) => setMoveForm({ ...moveForm, target_category: e.target.value })}>
+                  {STOCK_CATEGORIES.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
+                </Select>
+              </FormControl>
+              <FormControl fullWidth>
+                <InputLabel>Target Location</InputLabel>
+                <Select value={moveForm.target_location} label="Target Location" onChange={(e) => setMoveForm({ ...moveForm, target_location: e.target.value })}>
+                  <MenuItem value="">Keep current location</MenuItem>
+                  {(storageLocations.length > 0 ? storageLocations.map((l) => l.name) : DEFAULT_STORAGE_LOCATIONS)
+                    .map((name) => <MenuItem key={name} value={name}>{name}</MenuItem>)}
+                </Select>
+              </FormControl>
+              <TextField label="Quantity" type="number" value={moveForm.quantity} onChange={(e) => setMoveForm({ ...moveForm, quantity: e.target.value })} required fullWidth inputProps={{ min: 0, max: moveBatch.quantity_remaining, step: 0.01 }} helperText={`Max: ${Number(moveBatch.quantity_remaining).toFixed(1)}. Partial qty will split the batch.`} />
+              <TextField label="Reason (optional)" value={moveForm.reason} onChange={(e) => setMoveForm({ ...moveForm, reason: e.target.value })} fullWidth />
+            </Box>
+          </DialogContent>
         )}
-
-        {/* Alerts Tab */}
-        {activeTab === 1 && (
-          <Box sx={{ height: 600, width: '100%' }}>
-            <DataGrid
-              rows={filteredAlerts}
-              columns={alertColumns}
-              loading={loading}
-              pageSize={25}
-              rowsPerPageOptions={[10, 25, 50]}
-              disableSelectionOnClick
-              sx={{
-                border: 0,
-                '& .MuiDataGrid-cell:focus': {
-                  outline: 'none',
-                },
-                '& .MuiDataGrid-row:hover': {
-                  backgroundColor: 'action.hover',
-                },
-              }}
-            />
-          </Box>
-        )}
-      </Card>
-
-      {/* Adjust Stock Dialog */}
-      <AdjustStockDialog
-        open={adjustStockDialogOpen}
-        onClose={() => setAdjustStockDialogOpen(false)}
-        onSuccess={loadInventoryData}
-      />
-    </Container>
+        <DialogActions sx={{ px: 3, py: 2 }}>
+          <Button onClick={() => setMoveOpen(false)} variant="outlined" size="small">Cancel</Button>
+          <Button onClick={handleMove} variant="contained" size="small" disabled={moving}>{moving ? 'Moving...' : 'Move Stock'}</Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
   );
 }

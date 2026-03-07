@@ -280,7 +280,7 @@ export function AddBOMDialog({ open, onClose, onSuccess }: AddBOMDialogProps) {
                     <TableRow>
                       <TableCell colSpan={4} align="center" sx={{ py: 3 }}>
                         <Typography color="text.secondary">
-                          No materials added yet. Click "Add Material" to get started.
+                          No materials added yet. Click &quot;Add Material&quot; to get started.
                         </Typography>
                       </TableCell>
                     </TableRow>

@@ -51,17 +51,16 @@ services:
       ENVIRONMENT: development
       DEBUG: "true"
       CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000"]'
-    volumes:
-      - ./velorize-backend:/app
+    # No volume mounts — code is baked into the image (rebuild to update)
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -79,10 +78,7 @@ services:
       NEXT_PUBLIC_APP_NAME: Velorize
       NEXT_PUBLIC_ENV: development
       NODE_ENV: development
-    volumes:
-      - ./velorize-ui:/app
-      - /app/node_modules
-      - /app/.next
+    # No volume mounts — code is baked into the image (rebuild to update)
     depends_on:
       - backend
     command: npm run dev

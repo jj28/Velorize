@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
   Drawer,
@@ -16,28 +16,19 @@ import {
   MenuItem,
   ListItemIcon,
   ListItemText,
-  Badge,
 } from '@mui/material';
 import {
   Menu as MenuIcon,
-  Dashboard,
-  Inventory,
-  People,
-  LocalShipping,
-  Assessment,
-  TrendingUp,
-  Schedule,
-  Upload,
   Settings,
   Logout,
   AccountCircle,
-  Notifications,
 } from '@mui/icons-material';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuthStore } from '../../store/authStore';
 import { Sidebar } from './Sidebar';
+import { SIDEBAR_WIDTH, SIDEBAR_COLLAPSED } from '@/styles/theme';
 
-const DRAWER_WIDTH = 280;
+const COLLAPSE_KEY = 'velorize_sidebar_collapsed';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -51,19 +42,27 @@ export function AppLayout({ children }: AppLayoutProps) {
   const { user, logout } = useAuthStore();
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [profileAnchor, setProfileAnchor] = useState<null | HTMLElement>(null);
 
-  const handleDrawerToggle = () => {
-    setMobileOpen(!mobileOpen);
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem(COLLAPSE_KEY);
+      if (saved === 'true') setCollapsed(true);
+    }
+  }, []);
+
+  const handleToggleCollapse = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(COLLAPSE_KEY, String(next));
+    }
   };
 
-  const handleProfileClick = (event: React.MouseEvent<HTMLElement>) => {
-    setProfileAnchor(event.currentTarget);
-  };
-
-  const handleProfileClose = () => {
-    setProfileAnchor(null);
-  };
+  const handleDrawerToggle = () => setMobileOpen(!mobileOpen);
+  const handleProfileClick = (e: React.MouseEvent<HTMLElement>) => setProfileAnchor(e.currentTarget);
+  const handleProfileClose = () => setProfileAnchor(null);
 
   const handleLogout = () => {
     logout();
@@ -71,70 +70,35 @@ export function AppLayout({ children }: AppLayoutProps) {
     router.push('/login');
   };
 
-  const handleProfileSettings = () => {
-    router.push('/settings/profile');
-    handleProfileClose();
-  };
-
-  const getPageTitle = () => {
-    const pathSegments = pathname.split('/').filter(Boolean);
-    
-    if (pathSegments.length === 0 || pathSegments[0] === 'dashboard') {
-      return 'Dashboard';
-    }
-    
-    const titleMap: Record<string, string> = {
-      'products': 'Product Management',
-      'inventory': 'Inventory Management',
-      'customers': 'Customer Management',
-      'suppliers': 'Supplier Management',
-      'bom': 'Bill of Materials',
-      'analytics': 'Analytics & Insights',
-      'forecasting': 'Demand Forecasting',
-      'optimization': 'Inventory Optimization',
-      'marketing': 'Marketing & AOP',
-      'import': 'Data Import',
-      'settings': 'Settings',
-    };
-
-    return titleMap[pathSegments[0]] || 'Velorize';
-  };
-
-  const getRoleColor = (role: string) => {
-    switch (role) {
-      case 'admin':
-        return theme.palette.error.main;
-      case 'sop_leader':
-        return theme.palette.warning.main;
-      case 'viewer':
-        return theme.palette.info.main;
-      default:
-        return theme.palette.grey[500];
-    }
-  };
+  const drawerWidth = collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_WIDTH;
 
   const getUserInitials = () => {
     if (!user) return 'U';
-    const firstInitial = user.first_name?.[0] || '';
-    const lastInitial = user.last_name?.[0] || '';
-    return (firstInitial + lastInitial).toUpperCase() || user.email[0].toUpperCase();
+    return ((user.first_name?.[0] || '') + (user.last_name?.[0] || '')).toUpperCase() || 'U';
+  };
+
+  const getRoleColor = (_role: string) => {
+    return '#0D9488';
   };
 
   return (
     <Box sx={{ display: 'flex' }}>
-      {/* App Bar */}
+      {/* Top Bar */}
       <AppBar
         position="fixed"
+        elevation={0}
         sx={{
-          width: { lg: `calc(100% - ${DRAWER_WIDTH}px)` },
-          ml: { lg: `${DRAWER_WIDTH}px` },
-          zIndex: theme.zIndex.drawer + 1,
+          width: { lg: `calc(100% - ${drawerWidth}px)` },
+          ml: { lg: `${drawerWidth}px` },
+          transition: 'width 200ms ease, margin-left 200ms ease',
+          backgroundColor: '#FFFFFF',
+          color: '#1F2937',
+          borderBottom: '1px solid #CCFBF1',
         }}
       >
-        <Toolbar>
+        <Toolbar sx={{ minHeight: '64px !important' }}>
           <IconButton
             color="inherit"
-            aria-label="open drawer"
             edge="start"
             onClick={handleDrawerToggle}
             sx={{ mr: 2, display: { lg: 'none' } }}
@@ -142,27 +106,17 @@ export function AppLayout({ children }: AppLayoutProps) {
             <MenuIcon />
           </IconButton>
 
-          <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
-            {getPageTitle()}
-          </Typography>
+          <Box sx={{ flexGrow: 1 }} />
 
-          {/* Notifications */}
-          <IconButton color="inherit" sx={{ mr: 1 }}>
-            <Badge badgeContent={3} color="secondary">
-              <Notifications />
-            </Badge>
-          </IconButton>
-
-          {/* Profile Menu */}
-          <IconButton
-            onClick={handleProfileClick}
-            sx={{ ml: 1 }}
-          >
+          {/* Profile */}
+          <IconButton onClick={handleProfileClick} size="small">
             <Avatar
               sx={{
                 bgcolor: getRoleColor(user?.role || 'viewer'),
-                width: 40,
-                height: 40,
+                width: 34,
+                height: 34,
+                fontSize: '0.875rem',
+                fontWeight: 600,
               }}
             >
               {getUserInitials()}
@@ -175,62 +129,75 @@ export function AppLayout({ children }: AppLayoutProps) {
             onClose={handleProfileClose}
             transformOrigin={{ horizontal: 'right', vertical: 'top' }}
             anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
+            PaperProps={{ sx: { mt: 1, minWidth: 200, borderRadius: '8px' } }}
           >
-            <Box sx={{ px: 2, py: 1 }}>
-              <Typography variant="subtitle1" fontWeight="bold">
+            <Box sx={{ px: 2, py: 1.5 }}>
+              <Typography variant="subtitle2" fontWeight={600}>
                 {user?.first_name} {user?.last_name}
               </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {user?.email}
-              </Typography>
               <Typography variant="caption" color="text.secondary">
-                {user?.role?.replace('_', ' ').toUpperCase()}
+                {user?.email}
               </Typography>
             </Box>
             <Divider />
-            <MenuItem onClick={handleProfileSettings}>
-              <ListItemIcon>
-                <AccountCircle fontSize="small" />
-              </ListItemIcon>
-              <ListItemText>Profile Settings</ListItemText>
-            </MenuItem>
             <MenuItem onClick={() => { router.push('/settings'); handleProfileClose(); }}>
-              <ListItemIcon>
-                <Settings fontSize="small" />
-              </ListItemIcon>
-              <ListItemText>App Settings</ListItemText>
+              <ListItemIcon><Settings fontSize="small" /></ListItemIcon>
+              <ListItemText>Settings</ListItemText>
             </MenuItem>
-            <Divider />
             <MenuItem onClick={handleLogout}>
-              <ListItemIcon>
-                <Logout fontSize="small" />
-              </ListItemIcon>
+              <ListItemIcon><Logout fontSize="small" /></ListItemIcon>
               <ListItemText>Logout</ListItemText>
             </MenuItem>
           </Menu>
         </Toolbar>
       </AppBar>
 
-      {/* Navigation Drawer */}
+      {/* Sidebar Drawer */}
       <Box
         component="nav"
-        sx={{ width: { lg: DRAWER_WIDTH }, flexShrink: { lg: 0 } }}
+        sx={{
+          width: { lg: drawerWidth },
+          flexShrink: { lg: 0 },
+          transition: 'width 200ms ease',
+        }}
       >
+        {/* Mobile drawer */}
         <Drawer
-          variant={isMobile ? 'temporary' : 'permanent'}
-          open={isMobile ? mobileOpen : true}
+          variant="temporary"
+          open={mobileOpen}
           onClose={handleDrawerToggle}
-          ModalProps={{
-            keepMounted: true, // Better open performance on mobile
-          }}
+          ModalProps={{ keepMounted: true }}
           sx={{
-            '& .MuiDrawer-paper': {
-              boxSizing: 'border-box',
-              width: DRAWER_WIDTH,
-            },
+            display: { xs: 'block', lg: 'none' },
+            '& .MuiDrawer-paper': { boxSizing: 'border-box', width: SIDEBAR_WIDTH },
           }}
         >
-          <Sidebar onMobileClose={() => setMobileOpen(false)} />
+          <Sidebar
+            collapsed={false}
+            onToggleCollapse={() => { }}
+            onMobileClose={() => setMobileOpen(false)}
+          />
+        </Drawer>
+
+        {/* Desktop drawer */}
+        <Drawer
+          variant="permanent"
+          sx={{
+            display: { xs: 'none', lg: 'block' },
+            '& .MuiDrawer-paper': {
+              boxSizing: 'border-box',
+              width: drawerWidth,
+              transition: 'width 200ms ease',
+              overflowX: 'hidden',
+              borderRight: 'none',
+            },
+          }}
+          open
+        >
+          <Sidebar
+            collapsed={collapsed}
+            onToggleCollapse={handleToggleCollapse}
+          />
         </Drawer>
       </Box>
 
@@ -239,13 +206,14 @@ export function AppLayout({ children }: AppLayoutProps) {
         component="main"
         sx={{
           flexGrow: 1,
-          width: { lg: `calc(100% - ${DRAWER_WIDTH}px)` },
+          width: { lg: `calc(100% - ${drawerWidth}px)` },
           minHeight: '100vh',
-          pt: { xs: 7, lg: 8 },
-          pb: 3,
+          backgroundColor: '#F0FDFA',
+          transition: 'width 200ms ease',
+          pt: '64px',
         }}
       >
-        {children}
+        <Box sx={{ p: 3 }}>{children}</Box>
       </Box>
     </Box>
   );

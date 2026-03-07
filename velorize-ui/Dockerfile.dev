@@ -2,17 +2,13 @@ FROM node:18-alpine
 
 WORKDIR /app
 
-# Copy package files
-COPY package*.json ./
-
-# Install dependencies
+# Copy package files and install dependencies inside the image
+COPY package.json package-lock.json ./
 RUN npm install
 
-# Copy rest of the application
+# Copy source for initial build cache (volume mount overrides at runtime)
 COPY . .
 
-# Expose port
 EXPOSE 3000
 
-# Development command (override in docker-compose)
 CMD ["npm", "run", "dev"]

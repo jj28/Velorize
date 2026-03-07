@@ -43,67 +43,62 @@ Velorize provides:
 - AWS (ECS Fargate, RDS, ElastiCache, S3)
 - GitHub Actions CI/CD
 
-## 🚀 Quick Start
+## 🚀 Quick Start (Local Dev)
+
+Run the entire application with a single command:
+
+```bash
+./start.sh
+```
+
+This will:
+1. Start **PostgreSQL + Redis** via Homebrew services
+2. Create the `velorize_db` database and user if they don't exist
+3. Run **database migrations** (`alembic upgrade head`)
+4. **Seed** the database with an admin user and sample data *(first run only — skipped automatically after)*
+5. Start the **FastAPI backend** locally with hot-reload on `http://localhost:8000`
+6. Start the **Next.js frontend** locally with hot-reload on `http://localhost:3000`
+
+Press `Ctrl+C` to stop the backend and frontend. PostgreSQL + Redis keep running in the background.
+
+```bash
+./start.sh --stop   # Stop PostgreSQL and Redis
+```
 
 ### Prerequisites
-- Docker & Docker Compose
-- Node.js 18+ (for local frontend development)
-- Python 3.11+ (for local backend development)
+- **Homebrew** — [brew.sh](https://brew.sh)
+- **PostgreSQL** — `brew install postgresql@14`
+- **Redis** — `brew install redis`
+- **Python** with dependencies installed: `pip install -r velorize-backend/requirements.txt`
+- **Node.js / npm** — [nodejs.org](https://nodejs.org)
 
-### Running with Docker (Recommended)
+### Test Logins
 
-```bash
-# Clone the repository
-git clone <repository-url>
-cd Velorize
+| Username     | Password   | Role       |
+|--------------|------------|------------|
+| `admin`      | `admin123` | Admin      |
+| `sop_leader` | `sop123`   | SOP Leader |
+| `viewer`     | `viewer123`| Viewer     |
 
-# Start all services
-docker-compose up
+### URLs
 
-# Access the application:
-# - Frontend: http://localhost:3000
-# - Backend API: http://localhost:8000
-# - API Docs: http://localhost:8000/docs
-```
+| Service  | URL                        |
+|----------|----------------------------|
+| Frontend | http://localhost:3000      |
+| Backend  | http://localhost:8000      |
+| API Docs | http://localhost:8000/docs |
 
-### Local Development (Without Docker)
+### Full Docker Stack (optional)
 
-#### Backend Setup
-
-```bash
-cd velorize-backend
-
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Set up environment variables
-cp .env.example .env
-# Edit .env with your database credentials
-
-# Run migrations
-alembic upgrade head
-
-# Start server
-uvicorn app.main:app --reload
-```
-
-#### Frontend Setup
+To run everything inside Docker instead:
 
 ```bash
-cd velorize-ui
-
-# Install dependencies
-npm install
-
-# Set up environment variables
-cp .env.local.example .env.local
-
-# Start development server
-npm run dev
+docker-compose up db redis -d
+docker-compose up backend -d --build
+docker-compose exec backend alembic upgrade head
+docker-compose exec backend python create_admin_user.py
+docker-compose exec backend python -m scripts.seed_v31_data
+docker-compose up ui -d --build
 ```
 
 ## 📁 Project Structure

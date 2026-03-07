@@ -2,9 +2,8 @@
 
 import React, { useState } from 'react';
 import {
-  Container,
-  Paper,
   Box,
+  Paper,
   TextField,
   Button,
   Typography,
@@ -15,76 +14,109 @@ import { useRouter } from 'next/navigation';
 import { useAuthStore } from '../../store/authStore';
 
 export default function LoginPage() {
-  const [formData, setFormData] = useState({
-    username: '',
-    password: '',
-  });
+  const [formData, setFormData] = useState({ username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
-
   const { login, isLoading, error, clearError } = useAuthStore();
   const router = useRouter();
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value,
-    }));
-    
-    // Clear error when user starts typing
-    if (error) {
-      clearError();
-    }
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    if (error) clearError();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
     try {
       await login(formData);
       router.push('/dashboard');
-    } catch (error) {
-      // Error is handled by the store
+    } catch {
+      // Error handled by store
     }
   };
 
   return (
-    <Container component="main" maxWidth="xs">
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        bgcolor: '#F0FDFA',
+        position: 'relative',
+        overflow: 'hidden',
+      }}
+    >
+      {/* Decorative gradient blobs */}
       <Box
         sx={{
-          marginTop: 8,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
+          position: 'absolute',
+          top: '-20%',
+          right: '-10%',
+          width: 500,
+          height: 500,
+          borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(13, 148, 136, 0.12) 0%, transparent 70%)',
+          pointerEvents: 'none',
         }}
-      >
+      />
+      <Box
+        sx={{
+          position: 'absolute',
+          bottom: '-15%',
+          left: '-5%',
+          width: 400,
+          height: 400,
+          borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(45, 212, 191, 0.1) 0%, transparent 70%)',
+          pointerEvents: 'none',
+        }}
+      />
+
+      <Box sx={{ width: '100%', maxWidth: 420, px: 2, position: 'relative', zIndex: 1 }}>
         <Paper
-          elevation={3}
+          elevation={0}
           sx={{
-            padding: 4,
-            width: '100%',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
+            p: 5,
+            borderRadius: '20px',
+            border: '1px solid #CCFBF1',
+            bgcolor: 'background.paper',
+            boxShadow: '0 4px 24px rgba(13, 148, 136, 0.08)',
           }}
         >
-          {/* Logo/Title */}
-          <Typography component="h1" variant="h4" gutterBottom>
-            Velorize
-          </Typography>
-          <Typography variant="subtitle1" color="text.secondary" gutterBottom>
-            Democratizing Demand Planning
-          </Typography>
+          <Box sx={{ textAlign: 'center', mb: 4 }}>
+            <Box
+              sx={{
+                width: 48,
+                height: 48,
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #0D9488 0%, #2DD4BF 100%)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'white',
+                fontWeight: 'bold',
+                fontSize: '1.4rem',
+                mb: 2,
+              }}
+            >
+              V
+            </Box>
+            <Typography component="h1" variant="h4" fontWeight={800} gutterBottom>
+              Velorize
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              Democratizing Demand Planning
+            </Typography>
+          </Box>
 
-          {/* Error Alert */}
           {error && (
-            <Alert severity="error" sx={{ width: '100%', mb: 2 }}>
+            <Alert severity="error" sx={{ mb: 2, borderRadius: '10px' }}>
               {error}
             </Alert>
           )}
 
-          {/* Login Form */}
-          <Box component="form" onSubmit={handleSubmit} sx={{ mt: 1, width: '100%' }}>
+          <Box component="form" onSubmit={handleSubmit}>
             <TextField
               margin="normal"
               required
@@ -111,43 +143,45 @@ export default function LoginPage() {
               onChange={handleChange}
               disabled={isLoading}
             />
-            
+
             <Button
               type="submit"
               fullWidth
               variant="contained"
-              sx={{ mt: 3, mb: 2 }}
+              sx={{
+                mt: 3,
+                mb: 2,
+                py: 1.2,
+                fontWeight: 600,
+                fontSize: '0.95rem',
+              }}
               disabled={isLoading || !formData.username || !formData.password}
               startIcon={isLoading ? <CircularProgress size={20} /> : null}
             >
               {isLoading ? 'Signing In...' : 'Sign In'}
             </Button>
 
-            {/* Demo Credentials */}
-            <Box sx={{ mt: 2 }}>
-              <Typography variant="body2" color="text.secondary" align="center">
-                Demo Credentials:
+            <Box sx={{ mt: 3, p: 2, bgcolor: '#F0FDFA', borderRadius: '12px', border: '1px solid #CCFBF1' }}>
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5, fontWeight: 600 }}>
+                Demo Credentials
               </Typography>
-              <Box sx={{ mt: 1, textAlign: 'center' }}>
-                <Typography variant="caption" display="block">
-                  Admin: admin / admin123
-                </Typography>
-                <Typography variant="caption" display="block">
-                  S&OP Leader: sop_leader / sop123
-                </Typography>
-                <Typography variant="caption" display="block">
-                  Viewer: viewer / viewer123
-                </Typography>
-              </Box>
+              <Typography variant="caption" display="block" color="text.secondary">
+                Admin: admin / admin123
+              </Typography>
+              <Typography variant="caption" display="block" color="text.secondary">
+                S&OP Leader: sop_leader / sop123
+              </Typography>
+              <Typography variant="caption" display="block" color="text.secondary">
+                Viewer: viewer / viewer123
+              </Typography>
             </Box>
           </Box>
         </Paper>
 
-        {/* Footer */}
-        <Typography variant="body2" color="text.secondary" align="center" sx={{ mt: 4 }}>
+        <Typography variant="caption" color="text.disabled" align="center" display="block" sx={{ mt: 3 }}>
           From Chaos to Clarity. Your First Lap of S&OP.
         </Typography>
       </Box>
-    </Container>
+    </Box>
   );
 }

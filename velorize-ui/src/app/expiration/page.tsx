@@ -1,262 +1,189 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import {
-  Container,
-  Typography,
-  Box,
-  Grid,
-  Card,
-  CardContent,
-  Chip,
-  Slider,
-  Paper,
-  Alert,
-  IconButton,
-  Tooltip,
-} from '@mui/material';
-import {
-  Warning,
-  TrendingUp,
-  Info,
-  Refresh,
-} from '@mui/icons-material';
-import { RiskSummaryCard } from '@/components/expiration/RiskSummaryCard';
-import { ActionRequiredTable } from '@/components/expiration/ActionRequiredTable';
-import { StrategicOrderingChart } from '@/components/expiration/StrategicOrderingChart';
-import toast from 'react-hot-toast';
-
-interface ExpirationDashboardData {
-  summary: {
-    immediateRisk: {
-      totalValue: number;
-      itemCount: number;
-    };
-    projectedRisk: {
-      totalValue: number;
-      itemCount: number;
-      horizonDays: number;
-    };
-    safetyBuffer: number;
-  };
-  riskCalculation: {
-    avgReplenishmentTime: number;
-    safetyBuffer: number;
-    criticalThreshold: number;
-  };
-}
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import { Box, Alert, Grid, Typography } from '@mui/material';
+import { DataGrid, GridColDef } from '@mui/x-data-grid';
+import { Warning, DeleteOutline, CheckCircle } from '@mui/icons-material';
+import { useAuthStore } from '../../store/authStore';
+import { useRouter } from 'next/navigation';
+import { PageHeader, StatCard, StatCardSkeleton, StatusChip } from '@/components/common';
+import { planningApi } from '../../lib/api/apiClient';
+import type { ExpiryAlertItem } from '@/types/planning';
 
 export default function ExpirationPage() {
-  const [loading, setLoading] = useState(false);
-  const [safetyBuffer, setSafetyBuffer] = useState(5);
-  const [dashboardData, setDashboardData] = useState<ExpirationDashboardData>({
-    summary: {
-      immediateRisk: {
-        totalValue: 498,
-        itemCount: 3,
-      },
-      projectedRisk: {
-        totalValue: 363,
-        itemCount: 2,
-        horizonDays: 7,
-      },
-      safetyBuffer: 5,
-    },
-    riskCalculation: {
-      avgReplenishmentTime: 3.8,
-      safetyBuffer: 5,
-      criticalThreshold: -8.8,
-    },
-  });
+  const { isAuthenticated } = useAuthStore();
+  const router = useRouter();
+  const [data, setData] = useState<ExpiryAlertItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    loadDashboardData();
-  }, [safetyBuffer]);
+    if (!isAuthenticated) router.push('/login');
+  }, [isAuthenticated, router]);
 
-  const loadDashboardData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      // TODO: Replace with actual API call
-      // const response = await fetch(`/api/expiration/dashboard?safetyBuffer=${safetyBuffer}`);
-      // const data = await response.json();
-      // setDashboardData(data);
-      
-      // Mock data with updated safety buffer
-      setDashboardData(prev => ({
-        ...prev,
-        summary: {
-          ...prev.summary,
-          safetyBuffer,
-        },
-        riskCalculation: {
-          ...prev.riskCalculation,
-          safetyBuffer,
-          criticalThreshold: -(prev.riskCalculation.avgReplenishmentTime + safetyBuffer),
-        },
-      }));
-    } catch (error) {
-      console.error('Failed to load dashboard data:', error);
-      toast.error('Failed to load expiration dashboard data');
+      setError(null);
+      setData(await planningApi.getExpiryRisks());
+    } catch {
+      setError('Failed to load expiry data.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleSafetyBufferChange = (event: Event, newValue: number | number[]) => {
-    setSafetyBuffer(newValue as number);
-  };
+  useEffect(() => {
+    if (isAuthenticated) loadData();
+  }, [isAuthenticated, loadData]);
 
-  const handleRefresh = () => {
-    loadDashboardData();
-    toast.success('Dashboard refreshed');
-  };
+  const stats = useMemo(() => {
+    const expiring7d = data.filter((d) => d.days_until_expiry <= 7 && d.days_until_expiry > 0).length;
+    const expired = data.filter((d) => d.days_until_expiry <= 0).length;
+    const wasteRisk = data.reduce((sum, d) => sum + Number(d.waste_risk_qty), 0);
+    const willConsume = data.filter((d) => d.will_consume_before_expiry).length;
+    return { total: data.length, expiring7d, expired, wasteRisk, willConsume };
+  }, [data]);
 
-  return (
-    <Container maxWidth="xl" sx={{ py: 4 }}>
-      {/* Header */}
-      <Box sx={{ mb: 4, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1 }}>
-            <Typography variant="h4" fontWeight="bold">
-              Priority Expiration Dashboard
-            </Typography>
-            <Chip 
-              label="F&B CRITICAL" 
-              color="error" 
-              size="small"
-              sx={{ fontWeight: 700, fontSize: '0.7rem' }}
-            />
-          </Box>
-          <Typography variant="body2" color="text.secondary">
-            Real-time analysis of shelf life vs. replenishment lead times (TRLT)
-          </Typography>
-        </Box>
-        <Tooltip title="Refresh Data">
-          <IconButton onClick={handleRefresh} disabled={loading}>
-            <Refresh />
-          </IconButton>
-        </Tooltip>
-      </Box>
+  const sortedData = useMemo(
+    () => [...data].sort((a, b) => a.days_until_expiry - b.days_until_expiry),
+    [data]
+  );
 
-      {/* Safety Buffer Control & Risk Calculation */}
-      <Grid container spacing={3} sx={{ mb: 4 }}>
-        <Grid item xs={12} md={6}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom fontWeight={600}>
-              Safety Buffer Settings
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-              Adjust the safety buffer to change when items are flagged as at-risk
-            </Typography>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              <Slider
-                value={safetyBuffer}
-                onChange={handleSafetyBufferChange}
-                min={0}
-                max={30}
-                step={1}
-                marks={[
-                  { value: 0, label: '0' },
-                  { value: 15, label: '15' },
-                  { value: 30, label: '30 days' },
-                ]}
-                valueLabelDisplay="on"
-                sx={{ flexGrow: 1 }}
-              />
-            </Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>
-              Current: <strong>{safetyBuffer} days</strong>
-            </Typography>
-          </Paper>
-        </Grid>
-
-        <Grid item xs={12} md={6}>
-          <Paper 
-            sx={{ 
-              p: 3,
-              bgcolor: '#FFFBEB',
-              border: '1px solid #FCD34D',
+  const columns: GridColDef[] = [
+    { field: 'batch_code', headerName: 'Batch', flex: 1, minWidth: 140 },
+    { field: 'rm_name', headerName: 'Raw Material', flex: 1.3, minWidth: 160 },
+    {
+      field: 'quantity_remaining',
+      headerName: 'Qty Remaining',
+      flex: 0.9,
+      minWidth: 110,
+      type: 'number',
+      valueFormatter: (v: number) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 }),
+    },
+    {
+      field: 'expiry_date',
+      headerName: 'Expiry Date',
+      flex: 0.9,
+      minWidth: 110,
+      valueFormatter: (v: string) => new Date(v).toLocaleDateString(),
+    },
+    {
+      field: 'days_until_expiry',
+      headerName: 'Days Left',
+      flex: 0.7,
+      minWidth: 90,
+      type: 'number',
+      renderCell: (params) => {
+        const days = Number(params.value);
+        return (
+          <Typography
+            fontWeight={700}
+            fontSize="0.875rem"
+            sx={{
+              color: days <= 0 ? 'error.main' : days <= 3 ? 'warning.main' : days <= 7 ? 'warning.dark' : 'text.primary',
             }}
           >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-              <Info sx={{ color: '#F59E0B' }} />
-              <Typography variant="h6" fontWeight={600}>
-                Risk Calculation Logic
-              </Typography>
-            </Box>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="body2" color="text.secondary">
-                  Replenishment Time (Avg):
-                </Typography>
-                <Typography variant="body2" fontWeight={600}>
-                  {dashboardData.riskCalculation.avgReplenishmentTime.toFixed(1)} Days
-                </Typography>
-              </Box>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="body2" color="text.secondary">
-                  Safety Buffer:
-                </Typography>
-                <Typography variant="body2" fontWeight={600} color="primary">
-                  +{dashboardData.riskCalculation.safetyBuffer} Days
-                </Typography>
-              </Box>
-              <Box sx={{ height: 1, bgcolor: '#FCD34D', my: 1 }} />
-              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="body2" color="text.secondary">
-                  Critical Action Threshold:
-                </Typography>
-                <Typography variant="body2" fontWeight={700} color="error">
-                  {dashboardData.riskCalculation.criticalThreshold.toFixed(1)} Days
-                </Typography>
-              </Box>
-            </Box>
-            <Alert severity="info" sx={{ mt: 2, fontSize: '0.75rem' }}>
-              Items with shelf life below this threshold require immediate action
-            </Alert>
-          </Paper>
-        </Grid>
+            {days <= 0 ? 'EXPIRED' : `${days}d`}
+          </Typography>
+        );
+      },
+    },
+    {
+      field: 'projected_usage',
+      headerName: 'Proj. Usage',
+      flex: 0.8,
+      minWidth: 100,
+      type: 'number',
+      valueFormatter: (v: number) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 }),
+    },
+    {
+      field: 'waste_risk_qty',
+      headerName: 'Waste Risk',
+      flex: 0.8,
+      minWidth: 100,
+      type: 'number',
+      renderCell: (params) => {
+        const qty = Number(params.value);
+        return (
+          <Typography
+            fontWeight={600}
+            fontSize="0.875rem"
+            sx={{ color: qty > 0 ? 'error.main' : 'success.main' }}
+          >
+            {qty > 0 ? qty.toFixed(1) : '-'}
+          </Typography>
+        );
+      },
+    },
+    {
+      field: 'will_consume_before_expiry',
+      headerName: 'Will Use?',
+      flex: 0.7,
+      minWidth: 90,
+      renderCell: (params) => (
+        <StatusChip status={params.value ? 'OK' : 'CRITICAL'} label={params.value ? 'Yes' : 'No'} />
+      ),
+    },
+    {
+      field: 'recommended_action',
+      headerName: 'Action',
+      flex: 1.2,
+      minWidth: 160,
+    },
+  ];
+
+  return (
+    <Box>
+      <PageHeader
+        title="Expiry Risk Monitor"
+        subtitle="Track inventory batches approaching expiry — FIFO consumption projections and waste risk analysis."
+        breadcrumbs={[{ label: 'Planning', href: '/dashboard' }, { label: 'Expiry Risks' }]}
+        onRefresh={loadData}
+        loading={loading}
+      />
+
+      {error && (
+        <Alert severity="warning" onClose={() => setError(null)} sx={{ mb: 2, borderRadius: '8px' }}>
+          {error}
+        </Alert>
+      )}
+
+      <Grid container spacing={2.5} sx={{ mb: 3 }}>
+        {[
+          { title: 'TOTAL BATCHES', value: stats.total, icon: Warning, color: 'primary' as const, sub: 'With expiry dates' },
+          { title: 'EXPIRING (7D)', value: stats.expiring7d, icon: Warning, color: 'warning' as const, sub: 'Within 7 days' },
+          { title: 'EXPIRED', value: stats.expired, icon: DeleteOutline, color: 'error' as const, sub: 'Past expiry date' },
+          { title: 'WILL CONSUME', value: stats.willConsume, icon: CheckCircle, color: 'success' as const, sub: 'Before expiry' },
+        ].map((c) => (
+          <Grid item xs={12} sm={6} md={3} key={c.title}>
+            {loading ? <StatCardSkeleton /> : <StatCard title={c.title} value={c.value} icon={c.icon} color={c.color} subtitle={c.sub} />}
+          </Grid>
+        ))}
       </Grid>
 
-      {/* Risk Summary Cards */}
-      <Grid container spacing={3} sx={{ mb: 4 }}>
-        <Grid item xs={12} md={6}>
-          <RiskSummaryCard
-            type="immediate"
-            totalValue={dashboardData.summary.immediateRisk.totalValue}
-            itemCount={dashboardData.summary.immediateRisk.itemCount}
-            loading={loading}
-          />
-        </Grid>
-        <Grid item xs={12} md={6}>
-          <RiskSummaryCard
-            type="projected"
-            totalValue={dashboardData.summary.projectedRisk.totalValue}
-            itemCount={dashboardData.summary.projectedRisk.itemCount}
-            horizonDays={dashboardData.summary.projectedRisk.horizonDays}
-            loading={loading}
-          />
-        </Grid>
-      </Grid>
-
-      {/* Action Required Table */}
-      <Box sx={{ mb: 4 }}>
-        <Typography variant="h5" fontWeight={600} sx={{ mb: 2 }}>
-          Action Required
-        </Typography>
-        <ActionRequiredTable />
+      <Box sx={{ height: 600, width: '100%' }}>
+        <DataGrid
+          rows={sortedData.map((item) => ({ id: item.batch_id, ...item }))}
+          columns={columns}
+          loading={loading}
+          pageSizeOptions={[10, 25, 50]}
+          initialState={{ pagination: { paginationModel: { pageSize: 25 } } }}
+          disableRowSelectionOnClick
+          getRowClassName={(params) => {
+            if (params.row.days_until_expiry <= 0) return 'row-critical';
+            if (params.row.days_until_expiry <= 3) return 'row-low';
+            return '';
+          }}
+          sx={{
+            borderRadius: '12px',
+            border: '1px solid',
+            borderColor: 'divider',
+            '& .row-critical': { bgcolor: '#FEF2F2', '&:hover': { bgcolor: '#FEE2E2' } },
+            '& .row-low': { bgcolor: '#FFFBEB', '&:hover': { bgcolor: '#FEF3C7' } },
+          }}
+        />
       </Box>
-
-      {/* Strategic Ordering Chart */}
-      <Box>
-        <Typography variant="h5" fontWeight={600} sx={{ mb: 2 }}>
-          Strategic Ordering Analysis
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-          TRLT (Total Replenishment Lead Time) vs. Shelf Life comparison
-        </Typography>
-        <StrategicOrderingChart />
-      </Box>
-    </Container>
+    </Box>
   );
 }

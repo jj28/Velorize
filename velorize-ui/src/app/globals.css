@@ -2,19 +2,81 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --foreground-rgb: 0, 0, 0;
-  --background-rgb: 255, 255, 255;
-}
+/* AG Grid styles */
+@import 'ag-grid-community/styles/ag-grid.css';
+@import 'ag-grid-community/styles/ag-theme-alpine.css';
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --foreground-rgb: 255, 255, 255;
-    --background-rgb: 0, 0, 0;
-  }
+:root {
+  --foreground-rgb: 31, 41, 55;
+  --background-rgb: 240, 253, 250;
 }
 
 body {
   color: rgb(var(--foreground-rgb));
   background: rgb(var(--background-rgb));
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+/* AG Grid custom overrides for Velorize teal theme */
+.ag-theme-alpine {
+  --ag-header-background-color: #F0FDFA;
+  --ag-header-foreground-color: #4B5563;
+  --ag-border-color: #CCFBF1;
+  --ag-row-border-color: #F0FDFA;
+  --ag-odd-row-background-color: #FFFFFF;
+  --ag-row-hover-color: #F0FDFA;
+  --ag-selected-row-background-color: #CCFBF1;
+  --ag-range-selection-background-color: #99F6E4;
+  --ag-font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ag-font-size: 13px;
+  --ag-header-height: 44px;
+  --ag-row-height: 40px;
+  --ag-grid-size: 6px;
+  --ag-cell-horizontal-padding: 12px;
+  border-radius: 16px;
+  border: 1px solid #CCFBF1;
+}
+
+.ag-theme-alpine .ag-header-cell-label {
+  font-weight: 600;
+  font-size: 0.8125rem;
+}
+
+/* Edited cell highlight for forecast grid */
+.ag-theme-alpine .forecast-cell-edited {
+  background-color: #F0FDFA !important;
+}
+
+.ag-theme-alpine .forecast-cell-dirty {
+  background-color: #FEF3C7 !important;
+}
+
+/* AG Grid cell overflow fix */
+.ag-theme-alpine .ag-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* AG Grid header group styling */
+.ag-theme-alpine .ag-header-group-cell {
+  font-weight: 700;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Coverage week header color bands */
+.ag-theme-alpine .coverage-week-header {
+  font-weight: 700;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* MUI DataGrid cell overflow fix */
+.MuiDataGrid-cell {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
 }

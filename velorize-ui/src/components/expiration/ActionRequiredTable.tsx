@@ -217,7 +217,7 @@ export function ActionRequiredTable() {
     <>
       <TableContainer component={Paper} sx={{ boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
         <Table>
-          <TableHead sx={{ bgcolor: '#F8FAFC' }}>
+          <TableHead sx={{ bgcolor: '#FAFAFF' }}>
             <TableRow>
               <TableCell sx={{ fontWeight: 600 }}>Product</TableCell>
               <TableCell sx={{ fontWeight: 600 }}>Batch Details</TableCell>
