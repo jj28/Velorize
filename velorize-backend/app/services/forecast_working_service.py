@@ -8,12 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.models.forecast_working import ForecastWorking
 from app.models.finished_good import FinishedGood
+from app.utils import monday_of
 from .base import BaseService
 from .forecast_service import ForecastService
-
-
-def _monday_of(d: date) -> date:
-    return d - timedelta(days=d.weekday())
 
 
 class ForecastWorkingService(BaseService):
@@ -26,7 +23,7 @@ class ForecastWorkingService(BaseService):
     ) -> List[ForecastWorking]:
         """Get working forecast rows for display in the grid."""
         today = date.today()
-        start = _monday_of(today)
+        start = monday_of(today)
         end = start + timedelta(weeks=weeks)
 
         stmt = select(ForecastWorking).where(

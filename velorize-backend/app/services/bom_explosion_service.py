@@ -15,11 +15,8 @@ from app.models.forecast import Forecast
 from app.models.forecast_working import ForecastWorking
 from app.models.inventory_batch import InventoryBatch
 from app.schemas.computed import RMRequirementItem
+from app.utils import monday_of
 from .base import BaseService
-
-
-def _monday_of(d: date) -> date:
-    return d - timedelta(days=d.weekday())
 
 
 class BOMExplosionService(BaseService):
@@ -39,7 +36,7 @@ class BOMExplosionService(BaseService):
         4. Apply safety buffer: total = gross × (1 + safety_buffer_pct / 100)
         """
         today = date.today()
-        start = _monday_of(today)
+        start = monday_of(today)
 
         if weeks is None:
             weeks = self.get_parameter_int("forecast_horizon_weeks", default=8)
@@ -72,10 +69,28 @@ class BOMExplosionService(BaseService):
                 )
                 rm_weekly[(bom.rm_id, fc.week_start_date)] += gross
 
+        # Batch-fetch all needed data to avoid N+1 queries
+        unique_rm_ids = list({rm_id for rm_id, _ in rm_weekly.keys()})
+        if not unique_rm_ids:
+            return []
+
+        # 1. Batch-fetch RawMaterial objects
+        rm_stmt = select(RawMaterial).where(RawMaterial.id.in_(unique_rm_ids))
+        rm_map = {rm.id: rm for rm in self.db.execute(rm_stmt).scalars().all()}
+
+        # 2. Batch-fetch available stock per RM
+        available_map = self._get_available_stock_batch(unique_rm_ids)
+
+        # 3. Batch-fetch in-transit per RM
+        in_transit_map = self._get_in_transit_batch(unique_rm_ids)
+
+        # Preload parameters to avoid per-RM DB hits
+        self._preload_parameters()
+
         # Build result items
         results = []
         for (rm_id, week_start), gross in sorted(rm_weekly.items(), key=lambda x: (x[0][1], x[0][0])):
-            rm = self.db.get(RawMaterial, rm_id)
+            rm = rm_map.get(rm_id)
             if not rm:
                 continue
 
@@ -102,12 +117,8 @@ class BOMExplosionService(BaseService):
             safety = gross * Decimal(str(buffer_pct)) / Decimal("100")
             total = gross + safety
 
-            # Available stock (Unrestricted, not expired)
-            available = self._get_available_stock(rm_id)
-
-            # In-transit from open POs
-            in_transit = self._get_in_transit(rm_id)
-
+            available = available_map.get(rm_id, Decimal("0"))
+            in_transit = in_transit_map.get(rm_id, Decimal("0"))
             net = max(Decimal("0"), total - available - in_transit)
 
             results.append(RMRequirementItem(
@@ -203,13 +214,16 @@ class BOMExplosionService(BaseService):
             stmt = stmt.where(BOM.fg_id == fg_id)
         return list(self.db.execute(stmt).scalars().all())
 
-    def _get_available_stock(self, rm_id: int) -> Decimal:
-        """Sum Unrestricted, non-expired batch quantity_remaining."""
+    def _get_available_stock_batch(self, rm_ids: list[int]) -> dict[int, Decimal]:
+        """Batch-fetch available stock for multiple RMs in one query."""
         today = date.today()
         stmt = (
-            select(func.coalesce(func.sum(InventoryBatch.quantity_remaining), 0))
+            select(
+                InventoryBatch.rm_id,
+                func.coalesce(func.sum(InventoryBatch.quantity_remaining), 0),
+            )
             .where(
-                InventoryBatch.rm_id == rm_id,
+                InventoryBatch.rm_id.in_(rm_ids),
                 InventoryBatch.stock_category == "Unrestricted",
                 InventoryBatch.quantity_remaining > 0,
             )
@@ -217,28 +231,33 @@ class BOMExplosionService(BaseService):
                 (InventoryBatch.expiry_date.is_(None))
                 | (InventoryBatch.expiry_date > today)
             )
+            .group_by(InventoryBatch.rm_id)
         )
-        return Decimal(str(self.db.execute(stmt).scalar()))
+        rows = self.db.execute(stmt).all()
+        return {rm_id: Decimal(str(total)) for rm_id, total in rows}
 
-    def _get_in_transit(self, rm_id: int) -> Decimal:
-        """Sum ordered_qty - received_qty from open PO lines."""
+    def _get_in_transit_batch(self, rm_ids: list[int]) -> dict[int, Decimal]:
+        """Batch-fetch in-transit quantities for multiple RMs in one query."""
         from app.models.purchase_order import POLineItem, PurchaseOrder
 
         stmt = (
             select(
+                POLineItem.rm_id,
                 func.coalesce(
                     func.sum(
                         POLineItem.ordered_qty
                         - func.coalesce(POLineItem.received_qty, 0)
                     ),
                     0,
-                )
+                ),
             )
             .join(PurchaseOrder, POLineItem.po_id == PurchaseOrder.id)
             .where(
-                POLineItem.rm_id == rm_id,
+                POLineItem.rm_id.in_(rm_ids),
                 PurchaseOrder.status.in_(["submitted", "confirmed"]),
                 POLineItem.line_status.in_(["ordered", "partial"]),
             )
+            .group_by(POLineItem.rm_id)
         )
-        return Decimal(str(self.db.execute(stmt).scalar()))
+        rows = self.db.execute(stmt).all()
+        return {rm_id: Decimal(str(total)) for rm_id, total in rows}

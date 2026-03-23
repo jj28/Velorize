@@ -13,7 +13,7 @@ import {
   Typography,
 } from '@mui/material';
 import toast from 'react-hot-toast';
-import { suppliersApi } from '../../utils/apiExtensions';
+import { suppliersApi } from '@/lib/api/apiClient';
 
 interface AddSupplierDialogProps {
   open: boolean;
@@ -106,11 +106,10 @@ export function AddSupplierDialog({ open, onClose, onSuccess }: AddSupplierDialo
         state: formData.state || null,
         postal_code: formData.postal_code || null,
         lead_time_days: Number(formData.lead_time_days),
-        payment_terms: Number(formData.payment_terms),
-        status: 'active',
+        payment_terms: String(formData.payment_terms),
       };
 
-      await suppliersApi.createSupplier(payload);
+      await suppliersApi.create(payload);
       toast.success('Supplier created successfully');
       onSuccess();
       handleClose();

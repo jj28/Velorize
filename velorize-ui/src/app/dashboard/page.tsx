@@ -23,6 +23,9 @@ import {
   TableCell,
   TableHead,
   TableRow,
+  Skeleton,
+  LinearProgress,
+  Fade,
 } from '@mui/material';
 import {
   Shield,
@@ -246,14 +249,99 @@ export default function DashboardPage() {
 
   const quickLinks = [
     { title: 'Forecast', description: 'Edit demand forecasts', icon: TrendingUp, path: '/forecast', color: '#0D9488' },
-    { title: 'Coverage', description: 'Ingredient coverage analysis', icon: Shield, path: '/coverage', color: '#10B981' },
+    { title: 'Coverage', description: 'Ingredient coverage analysis', icon: Shield, path: '/coverage-matrix', color: '#10B981' },
     { title: 'PO Recommendations', description: 'Purchase order suggestions', icon: ShoppingCart, path: '/po-recommendations', color: '#F59E0B' },
     { title: 'Margins', description: 'Product margin analysis', icon: BarChart, path: '/margins', color: '#2DD4BF' },
     { title: 'AOP Tracker', description: 'Budget vs actual tracking', icon: AutoGraph, path: '/aop', color: '#EC4899' },
     { title: 'Expiry Risks', description: 'Expiring inventory batches', icon: Warning, path: '/expiration', color: '#EF4444' },
   ];
 
-  if (!user) return null;
+  const isInitialLoading = !user || (quickLoading && kpiLoading && trendLoading);
+
+  if (isInitialLoading) {
+    return (
+      <Box>
+        {/* Header skeleton */}
+        <Box sx={{ mb: 3 }}>
+          <Skeleton width={280} height={36} sx={{ borderRadius: 1 }} />
+          <Skeleton width={360} height={20} sx={{ mt: 0.5, borderRadius: 1 }} />
+        </Box>
+
+        {/* Progress bar */}
+        <Fade in>
+          <Box sx={{ mb: 3 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
+              <Box
+                sx={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  bgcolor: '#0D9488',
+                  animation: 'pulse 1.5s ease-in-out infinite',
+                  '@keyframes pulse': {
+                    '0%, 100%': { opacity: 0.4 },
+                    '50%': { opacity: 1 },
+                  },
+                }}
+              />
+              <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                Loading dashboard data...
+              </Typography>
+            </Box>
+            <LinearProgress
+              sx={{
+                height: 4,
+                borderRadius: 2,
+                bgcolor: '#CCFBF1',
+                '& .MuiLinearProgress-bar': {
+                  borderRadius: 2,
+                  background: 'linear-gradient(90deg, #0D9488, #2DD4BF)',
+                },
+              }}
+            />
+          </Box>
+        </Fade>
+
+        {/* Stat card skeletons */}
+        <Grid container spacing={2} sx={{ mb: 3 }}>
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Grid item xs={12} sm={6} md={4} lg={2} key={i}>
+              <StatCardSkeleton />
+            </Grid>
+          ))}
+        </Grid>
+
+        {/* KPI card skeletons */}
+        <Grid container spacing={2} sx={{ mb: 3 }}>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Grid item xs={12} sm={6} md={3} key={i}>
+              <Card>
+                <CardContent sx={{ p: 2.5 }}>
+                  <Skeleton width={80} height={14} />
+                  <Skeleton width={120} height={32} sx={{ mt: 0.5 }} />
+                  <Skeleton width={60} height={24} sx={{ mt: 1, borderRadius: 2 }} />
+                </CardContent>
+              </Card>
+            </Grid>
+          ))}
+        </Grid>
+
+        {/* Chart skeletons */}
+        <Grid container spacing={2.5} sx={{ mb: 3 }}>
+          {Array.from({ length: 2 }).map((_, i) => (
+            <Grid item xs={12} md={6} key={i}>
+              <Card>
+                <CardContent>
+                  <Skeleton width={200} height={24} sx={{ mb: 2 }} />
+                  <Skeleton variant="rounded" height={300} sx={{ borderRadius: 2 }} />
+                </CardContent>
+              </Card>
+            </Grid>
+          ))}
+        </Grid>
+      </Box>
+    );
+  }
 
   const kpiCards = kpis
     ? [

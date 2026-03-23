@@ -20,7 +20,7 @@ import {
 } from '@mui/material';
 import { Visibility, VisibilityOff } from '@mui/icons-material';
 import toast from 'react-hot-toast';
-import { usersApi } from '../../utils/apiExtensions';
+import { usersApi } from '@/lib/api/apiClient';
 
 interface AddUserDialogProps {
   open: boolean;
@@ -163,11 +163,11 @@ export function AddUserDialog({ open, onClose, onSuccess, user }: AddUserDialogP
 
       if (user?.id) {
         // Update existing user
-        await usersApi.updateUser(user.id, payload);
+        await usersApi.update(user.id, payload);
         toast.success('User updated successfully');
       } else {
         // Create new user
-        await usersApi.createUser(payload);
+        await usersApi.create(payload);
         toast.success('User created successfully');
       }
 

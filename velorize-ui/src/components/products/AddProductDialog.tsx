@@ -16,7 +16,7 @@ import {
   Typography,
 } from '@mui/material';
 import toast from 'react-hot-toast';
-import { productsApi } from '../../utils/apiExtensions';
+import { finishedGoodsApi } from '@/lib/api/apiClient';
 
 interface AddProductDialogProps {
   open: boolean;
@@ -126,7 +126,7 @@ export function AddProductDialog({ open, onClose, onSuccess }: AddProductDialogP
         status: 'active',
       };
 
-      await productsApi.createProduct(payload);
+      await finishedGoodsApi.create(payload);
       toast.success('Product created successfully');
       onSuccess();
       handleClose();

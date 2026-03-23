@@ -26,15 +26,12 @@ docker-compose ps
 ### 2. Initialize Database
 
 ```bash
-# Create initial database migration
-docker-compose exec backend python create_migration.py
-
 # Apply migrations to create all tables
 docker-compose exec backend alembic upgrade head
 
 # Create admin user and sample data
 docker-compose exec backend python create_admin_user.py
-docker-compose exec backend python seed_sample_data.py
+docker-compose exec backend python -m scripts.seed_v31_data
 ```
 
 ### 3. Access the Application
@@ -89,7 +86,6 @@ docker-compose exec backend python seed_sample_data.py
 1. **Authentication API** (`/api/v1/auth`)
    - User registration, login, logout
    - Token refresh and validation
-   - Password reset functionality
 
 2. **User Management API** (`/api/v1/users`)
    - CRUD operations for users
@@ -350,14 +346,19 @@ Velorize/
 The easiest way to get started:
 
 ```bash
-# Start all services
-docker-compose up -d
+# Start infrastructure
+docker-compose up db redis -d
+
+# Start backend
+docker-compose up backend -d --build
 
 # Initialize database
-docker-compose exec backend python create_migration.py
 docker-compose exec backend alembic upgrade head
 docker-compose exec backend python create_admin_user.py
-docker-compose exec backend python seed_sample_data.py
+docker-compose exec backend python -m scripts.seed_v31_data
+
+# Start frontend
+docker-compose up ui -d --build
 
 # View logs
 docker-compose logs -f
@@ -394,16 +395,37 @@ source venv/bin/activate  # Windows: venv\Scripts\activate
 # Install dependencies
 pip install -r requirements.txt
 
+# Copy environment config (edit DATABASE_URL and SECRET_KEY)
+cp .env.example .env
+
 # Run migrations
 alembic upgrade head
 
-# Create admin user
+# Create admin user and seed data
 python create_admin_user.py
+python -m scripts.seed_v31_data
 
 # Start server
 uvicorn app.main:app --reload
 
 # Access at http://localhost:8000
+```
+
+#### Frontend Setup
+
+```bash
+cd velorize-ui
+
+# Copy environment config
+cp .env.example .env.local
+
+# Install dependencies
+npm install
+
+# Start development server
+npm run dev
+
+# Access at http://localhost:3000
 ```
 
 ---

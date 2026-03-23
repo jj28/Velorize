@@ -41,16 +41,55 @@ class AOPMarginService(BaseService):
         today = date.today()
         thirty_days_ago = today - timedelta(days=30)
 
+        # Get all current BOM lines in one query
+        fg_ids = [fg.id for fg in fgs]
+        bom_stmt = select(BOM).where(
+            BOM.fg_id.in_(fg_ids),
+            BOM.effective_to.is_(None),
+            BOM.is_optional == False,
+        )
+        all_bom_lines = list(self.db.execute(bom_stmt).scalars().all())
+
+        # Group BOM lines by fg_id
+        bom_by_fg: dict[int, list] = defaultdict(list)
+        for bom in all_bom_lines:
+            bom_by_fg[bom.fg_id].append(bom)
+
+        # Batch-fetch all RM data and supplier costs
+        all_rm_ids = list({bom.rm_id for bom in all_bom_lines})
+        if all_rm_ids:
+            rm_stmt = select(RawMaterial).where(RawMaterial.id.in_(all_rm_ids))
+            rm_map = {rm.id: rm for rm in self.db.execute(rm_stmt).scalars().all()}
+
+            # Batch-fetch preferred supplier costs
+            cost_stmt = (
+                select(RMSupplier.rm_id, RMSupplier.unit_cost)
+                .where(
+                    RMSupplier.rm_id.in_(all_rm_ids),
+                    RMSupplier.is_preferred == True,
+                    RMSupplier.effective_to.is_(None),
+                )
+            )
+            cost_map = {rm_id: cost for rm_id, cost in self.db.execute(cost_stmt).all()}
+
+            # Batch-check cost changes
+            changed_stmt = (
+                select(RMSupplier.rm_id)
+                .where(
+                    RMSupplier.rm_id.in_(all_rm_ids),
+                    RMSupplier.effective_from >= thirty_days_ago,
+                )
+                .distinct()
+            )
+            changed_rm_ids = set(self.db.execute(changed_stmt).scalars().all())
+        else:
+            rm_map = {}
+            cost_map = {}
+            changed_rm_ids = set()
+
         results = []
         for fg in fgs:
-            # Get current BOM
-            stmt = select(BOM).where(
-                BOM.fg_id == fg.id,
-                BOM.effective_to.is_(None),
-                BOM.is_optional == False,
-            )
-            bom_lines = list(self.db.execute(stmt).scalars().all())
-
+            bom_lines = bom_by_fg.get(fg.id, [])
             if not bom_lines:
                 continue
 
@@ -60,22 +99,19 @@ class AOPMarginService(BaseService):
             cost_changed = False
 
             for bom in bom_lines:
-                # Get preferred supplier cost
-                supplier_cost = self._get_preferred_cost(bom.rm_id)
+                supplier_cost = cost_map.get(bom.rm_id)
                 if supplier_cost is None:
                     continue
 
-                # line_cost = (qty_per_unit / yield_factor) × unit_cost
                 line_cost = (bom.quantity_per_unit / bom.yield_factor) * supplier_cost
                 total_cogs += line_cost
 
                 if line_cost > top_cost:
                     top_cost = line_cost
-                    rm = self.db.get(RawMaterial, bom.rm_id)
+                    rm = rm_map.get(bom.rm_id)
                     top_cost_driver = rm.rm_name if rm else f"RM-{bom.rm_id}"
 
-                # Check if cost changed in last 30 days
-                if self._cost_changed_recently(bom.rm_id, thirty_days_ago):
+                if bom.rm_id in changed_rm_ids:
                     cost_changed = True
 
             margin = fg.selling_price - total_cogs
@@ -194,30 +230,6 @@ class AOPMarginService(BaseService):
             ))
 
         return results
-
-    def _get_preferred_cost(self, rm_id: int) -> Optional[Decimal]:
-        stmt = (
-            select(RMSupplier.unit_cost)
-            .where(
-                RMSupplier.rm_id == rm_id,
-                RMSupplier.is_preferred == True,
-                RMSupplier.effective_to.is_(None),
-            )
-            .limit(1)
-        )
-        return self.db.execute(stmt).scalar()
-
-    def _cost_changed_recently(self, rm_id: int, since: date) -> bool:
-        """Check if any supplier pricing row was created/updated since the given date."""
-        stmt = (
-            select(func.count())
-            .select_from(RMSupplier)
-            .where(
-                RMSupplier.rm_id == rm_id,
-                RMSupplier.effective_from >= since,
-            )
-        )
-        return (self.db.execute(stmt).scalar() or 0) > 0
 
     def _get_period_forecast(self, fg_id: Optional[int], start: date, end: date) -> int:
         if not fg_id:

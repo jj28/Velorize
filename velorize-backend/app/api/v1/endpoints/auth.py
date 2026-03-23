@@ -168,37 +168,3 @@ def refresh_token(
         "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,  # seconds
         "user": current_user
     }
-
-
-@router.post("/verify-email/{token}")
-def verify_email(
-    token: str,
-    db: Session = Depends(get_db)
-) -> Any:
-    """Verify user email address."""
-    # This would be implemented with email verification tokens
-    # For now, we'll return a placeholder
-    return {"message": "Email verification endpoint - to be implemented"}
-
-
-@router.post("/forgot-password")
-def forgot_password(
-    email: str,
-    db: Session = Depends(get_db)
-) -> Any:
-    """Request password reset."""
-    # This would be implemented with password reset tokens and email
-    # For now, we'll return a placeholder
-    return {"message": "Password reset request endpoint - to be implemented"}
-
-
-@router.post("/reset-password")
-def reset_password(
-    token: str,
-    new_password: str,
-    db: Session = Depends(get_db)
-) -> Any:
-    """Reset password with token."""
-    # This would be implemented with password reset tokens
-    # For now, we'll return a placeholder
-    return {"message": "Password reset endpoint - to be implemented"}

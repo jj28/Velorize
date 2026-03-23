@@ -6,6 +6,7 @@ import { AppRouterCacheProvider } from '@mui/material-nextjs/v14-appRouter';
 import { Toaster } from 'react-hot-toast';
 import theme from '../styles/theme';
 import { AuthGuard } from '../components/auth/AuthGuard';
+import { ErrorBoundary } from '../components/common/ErrorBoundary';
 
 export default function RootLayout({
   children,
@@ -26,9 +27,11 @@ export default function RootLayout({
         <AppRouterCacheProvider>
           <ThemeProvider theme={theme}>
             <CssBaseline />
-            <AuthGuard>
-              {children}
-            </AuthGuard>
+            <ErrorBoundary>
+              <AuthGuard>
+                {children}
+              </AuthGuard>
+            </ErrorBoundary>
             <Toaster
               position="top-right"
               toastOptions={{

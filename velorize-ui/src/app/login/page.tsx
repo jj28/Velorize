@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
   Paper,
@@ -9,13 +9,114 @@ import {
   Typography,
   Alert,
   CircularProgress,
+  LinearProgress,
+  Fade,
 } from '@mui/material';
+import { Check } from '@mui/icons-material';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '../../store/authStore';
+
+const LOGIN_STEPS = [
+  'Authenticating...',
+  'Verifying credentials...',
+  'Loading your workspace...',
+  'Preparing dashboard...',
+];
+
+function LoginTransitionOverlay({ currentStep }: { currentStep: number }) {
+  const progress = ((currentStep + 1) / LOGIN_STEPS.length) * 100;
+
+  return (
+    <Fade in>
+      <Box
+        sx={{
+          position: 'fixed',
+          inset: 0,
+          bgcolor: '#F0FDFA',
+          zIndex: 9999,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexDirection: 'column',
+        }}
+      >
+        <Box
+          sx={{
+            width: 48,
+            height: 48,
+            borderRadius: '14px',
+            background: 'linear-gradient(135deg, #0D9488 0%, #2DD4BF 100%)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'white',
+            fontWeight: 'bold',
+            fontSize: '1.4rem',
+            mb: 3,
+          }}
+        >
+          V
+        </Box>
+
+        <Box sx={{ width: 320, mb: 3 }}>
+          <LinearProgress
+            variant="determinate"
+            value={progress}
+            sx={{
+              height: 6,
+              borderRadius: 3,
+              bgcolor: '#CCFBF1',
+              '& .MuiLinearProgress-bar': {
+                borderRadius: 3,
+                background: 'linear-gradient(90deg, #0D9488, #2DD4BF)',
+                transition: 'transform 0.4s ease',
+              },
+            }}
+          />
+        </Box>
+
+        <Box sx={{ width: 280 }}>
+          {LOGIN_STEPS.map((step, idx) => (
+            <Box
+              key={step}
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1.5,
+                py: 0.5,
+                opacity: idx <= currentStep ? 1 : 0.3,
+                transition: 'opacity 0.3s ease',
+              }}
+            >
+              {idx < currentStep ? (
+                <Check sx={{ fontSize: 18, color: '#0D9488' }} />
+              ) : idx === currentStep ? (
+                <CircularProgress size={16} sx={{ color: '#0D9488' }} />
+              ) : (
+                <Box sx={{ width: 18, height: 18 }} />
+              )}
+              <Typography
+                variant="body2"
+                sx={{
+                  color: idx <= currentStep ? '#1F2937' : '#9CA3AF',
+                  fontWeight: idx === currentStep ? 600 : 400,
+                }}
+              >
+                {step}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+      </Box>
+    </Fade>
+  );
+}
 
 export default function LoginPage() {
   const [formData, setFormData] = useState({ username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
+  const [loginSuccess, setLoginSuccess] = useState(false);
+  const [transitionStep, setTransitionStep] = useState(0);
   const { login, isLoading, error, clearError } = useAuthStore();
   const router = useRouter();
 
@@ -25,15 +126,32 @@ export default function LoginPage() {
     if (error) clearError();
   };
 
+  // Animate through steps after successful login
+  useEffect(() => {
+    if (!loginSuccess) return;
+    if (transitionStep >= LOGIN_STEPS.length - 1) {
+      router.push('/dashboard');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setTransitionStep((s) => s + 1);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [loginSuccess, transitionStep, router]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       await login(formData);
-      router.push('/dashboard');
+      setLoginSuccess(true);
     } catch {
       // Error handled by store
     }
   };
+
+  if (loginSuccess) {
+    return <LoginTransitionOverlay currentStep={transitionStep} />;
+  }
 
   return (
     <Box

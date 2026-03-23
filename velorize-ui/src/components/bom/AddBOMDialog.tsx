@@ -24,7 +24,7 @@ import {
 } from '@mui/material';
 import { Add, Delete } from '@mui/icons-material';
 import toast from 'react-hot-toast';
-import { bomApi } from '../../utils/apiExtensions';
+import { bomApi } from '@/lib/api/apiClient';
 
 interface AddBOMDialogProps {
   open: boolean;
@@ -144,7 +144,7 @@ export function AddBOMDialog({ open, onClose, onSuccess }: AddBOMDialogProps) {
         })),
       };
 
-      await bomApi.createBOM(payload);
+      await bomApi.create(payload as unknown as Parameters<typeof bomApi.create>[0]);
       toast.success('BOM created successfully');
       onSuccess();
       handleClose();

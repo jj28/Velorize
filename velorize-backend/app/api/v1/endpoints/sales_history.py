@@ -24,13 +24,9 @@ from app.schemas.inventory_transaction import InventoryTransactionResponse
 from app.services.inventory_consumption_service import (
     check_availability, consume_inventory,
 )
+from app.utils import monday_of
 
 router = APIRouter()
-
-
-def _monday_of(d: date) -> date:
-    """Return the Monday of the week containing date d."""
-    return d - timedelta(days=d.weekday())
 
 
 @router.get("/", response_model=List[SalesHistoryResponse])
@@ -135,7 +131,7 @@ def create_sales_history(
     item = SalesHistory(
         fg_id=payload.fg_id,
         sale_date=payload.sale_date,
-        week_start_date=_monday_of(payload.sale_date),
+        week_start_date=monday_of(payload.sale_date),
         quantity_sold=payload.quantity_sold,
         event_id=payload.event_id,
     )
@@ -255,7 +251,7 @@ def create_sales_history_bulk(
         item = SalesHistory(
             fg_id=entry.fg_id,
             sale_date=entry.sale_date,
-            week_start_date=_monday_of(entry.sale_date),
+            week_start_date=monday_of(entry.sale_date),
             quantity_sold=entry.quantity_sold,
             event_id=entry.event_id,
         )
@@ -311,7 +307,7 @@ async def upload_sales_csv(
 
             sale_dt = date.fromisoformat(sale_date_str)
             qty = int(qty_str)
-            week_start = _monday_of(sale_dt)
+            week_start = monday_of(sale_dt)
 
             # Upsert on (fg_id, sale_date)
             existing = (
@@ -357,7 +353,7 @@ def update_sales_history(
 
     item.fg_id = payload.fg_id
     item.sale_date = payload.sale_date
-    item.week_start_date = _monday_of(payload.sale_date)
+    item.week_start_date = monday_of(payload.sale_date)
     item.quantity_sold = payload.quantity_sold
     item.event_id = payload.event_id
 

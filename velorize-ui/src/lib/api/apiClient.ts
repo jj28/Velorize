@@ -64,16 +64,61 @@ const createApiClient = (): AxiosInstance => {
     (error) => Promise.reject(error)
   );
 
-  // Response interceptor for error handling
+  // Response interceptor with token refresh
+  let isRefreshing = false;
+  let refreshSubscribers: ((token: string) => void)[] = [];
+
+  const onRefreshed = (token: string) => {
+    refreshSubscribers.forEach((cb) => cb(token));
+    refreshSubscribers = [];
+  };
+
   client.interceptors.response.use(
     (response) => response,
-    (error) => {
-      if (error.response?.status === 401) {
-        // Clear stored auth data on 401
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem(TOKEN_KEY);
-          localStorage.removeItem(USER_KEY);
-          window.location.href = '/login';
+    async (error) => {
+      const originalRequest = error.config;
+
+      if (error.response?.status === 401 && !originalRequest._retry) {
+        // Don't retry refresh or login requests
+        if (originalRequest.url?.includes('/auth/')) {
+          if (typeof window !== 'undefined') {
+            localStorage.removeItem(TOKEN_KEY);
+            localStorage.removeItem(USER_KEY);
+            window.location.href = '/login';
+          }
+          return Promise.reject(error);
+        }
+
+        if (isRefreshing) {
+          // Queue requests while refresh is in progress
+          return new Promise((resolve) => {
+            refreshSubscribers.push((token: string) => {
+              originalRequest.headers.Authorization = `Bearer ${token}`;
+              resolve(client(originalRequest));
+            });
+          });
+        }
+
+        originalRequest._retry = true;
+        isRefreshing = true;
+
+        try {
+          const response = await client.post('/auth/refresh');
+          const { access_token } = response.data;
+          localStorage.setItem(TOKEN_KEY, access_token);
+          originalRequest.headers.Authorization = `Bearer ${access_token}`;
+          onRefreshed(access_token);
+          return client(originalRequest);
+        } catch (refreshError) {
+          // Refresh failed — log out
+          if (typeof window !== 'undefined') {
+            localStorage.removeItem(TOKEN_KEY);
+            localStorage.removeItem(USER_KEY);
+            window.location.href = '/login';
+          }
+          return Promise.reject(refreshError);
+        } finally {
+          isRefreshing = false;
         }
       }
       return Promise.reject(error);

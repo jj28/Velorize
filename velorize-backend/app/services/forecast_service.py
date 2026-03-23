@@ -10,11 +10,8 @@ from app.models.finished_good import FinishedGood
 from app.models.sales_history import SalesHistory
 from app.models.forecast import Forecast
 from app.models.demand_event import DemandEvent
+from app.utils import monday_of
 from .base import BaseService
-
-
-def _monday_of(d: date) -> date:
-    return d - timedelta(days=d.weekday())
 
 
 class ForecastService(BaseService):
@@ -40,7 +37,7 @@ class ForecastService(BaseService):
 
         # Get recent sales
         today = date.today()
-        cutoff = _monday_of(today) - timedelta(weeks=lookback)
+        cutoff = monday_of(today) - timedelta(weeks=lookback)
 
         stmt = (
             select(SalesHistory)
@@ -68,7 +65,7 @@ class ForecastService(BaseService):
         base_weekly = total_qty / len(sales)
 
         # Get demand events that could affect the horizon
-        start_horizon = _monday_of(today)
+        start_horizon = monday_of(today)
         end_horizon = start_horizon + timedelta(weeks=horizon_weeks)
 
         stmt = (

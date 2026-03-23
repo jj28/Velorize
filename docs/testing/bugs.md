@@ -6,6 +6,46 @@ Running log of all bugs encountered and fixed. Add new entries at the top.
 
 ---
 
+## [2026-03-23] Missing RmCoverageCard Component — Build Failure
+
+**Symptom:** `npm run build` fails with `Module not found: Can't resolve '@/components/coverage/RmCoverageCard'`.
+
+**Root cause:** The coverage page imported `RmCoverageCard` but the component file was never created.
+
+**Fix:** Created `velorize-ui/src/components/coverage/RmCoverageCard.tsx` — a card component displaying RM coverage status with metrics (SOH, daily usage, coverage days), trajectory indicator, and status footer.
+
+---
+
+## [2026-03-23] N+1 Query Performance — Coverage, BOM Explosion, AOP Margins
+
+**Symptom:** Planning endpoints (`/api/v1/planning/coverage`, `/api/v1/planning/margins`) take 5-15 seconds to respond.
+
+**Root cause:** Three critical services had N+1 query patterns:
+1. `CoverageService.compute_all()` re-ran full BOM explosion per RM (N times)
+2. `BOMExplosionService` did per-RM DB lookups for stock and in-transit quantities
+3. `AOPMarginService` did per-BOM-line supplier cost lookups
+
+**Fix — 4 files:**
+
+- **`app/services/base.py`** — Added `_preload_parameters()` to batch-load all planning parameters in one query with dict cache
+- **`app/services/bom_explosion_service.py`** — Added `_get_available_stock_batch()` and `_get_in_transit_batch()` using GROUP BY queries
+- **`app/services/coverage_service.py`** — Rewrote `compute_all()` to do single BOM explosion + batch GIT/lead-time lookups
+- **`app/services/aop_margin_service.py`** — Batch-fetch all BOM lines, RM details, and supplier costs upfront
+
+**Result:** Planning endpoints respond in <300ms (was 5-15s).
+
+---
+
+## [2026-03-23] Duplicate API Layer — apiExtensions.ts
+
+**Symptom:** Some dialog components (AddSupplierDialog, AddBOMDialog, etc.) used raw `fetch()` calls without auth headers, causing 401 errors.
+
+**Root cause:** `src/utils/apiExtensions.ts` was a duplicate API layer using raw `fetch()` without JWT interceptor, conflicting with the canonical `src/lib/api/apiClient.ts` (Axios + JWT).
+
+**Fix:** Deleted `apiExtensions.ts`, migrated all 8 dialog components to use `apiClient.ts` exports.
+
+---
+
 ## [2026-02-11] Coverage Not Updating After Forecast Edit (2 bugs)
 
 **Symptom:** After editing a product's forecast on the Forecast page, the Coverage dashboard still shows 0 requirement / 999 days for that product's raw materials, or stops showing requirements for other products.

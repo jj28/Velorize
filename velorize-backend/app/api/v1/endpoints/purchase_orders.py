@@ -14,32 +14,9 @@ from app.schemas.purchase_order import (
     POCreate, POUpdate, POResponse,
     POReceiveRequest, POShortageRequest, POCloseRequest,
 )
+from app.utils import generate_batch_code
 
 router = APIRouter()
-
-
-def _generate_batch_code(db: Session, rm_id: int, received_date: date) -> str:
-    """Auto-generate batch code: {RM_SHORT}-{YYYYMMDD}-{SEQ}."""
-    rm = db.query(RawMaterial).filter(RawMaterial.id == rm_id).first()
-    if rm:
-        parts = rm.rm_sku.split("-")
-        short = parts[1] if len(parts) > 1 else parts[0]
-    else:
-        short = "UNK"
-
-    date_str = received_date.strftime("%Y%m%d")
-
-    count = (
-        db.query(func.count(InventoryBatch.id))
-        .filter(
-            InventoryBatch.rm_id == rm_id,
-            InventoryBatch.received_date == received_date,
-        )
-        .scalar()
-    ) or 0
-
-    seq = count + 1
-    return f"{short}-{date_str}-{seq:03d}"
 
 
 @router.get("/", response_model=List[POResponse])
@@ -241,7 +218,7 @@ def receive_purchase_order(
             line_item.line_status = "partial"
 
         # Auto-generate batch code if not provided
-        batch_code = line_req.batch_code or _generate_batch_code(
+        batch_code = line_req.batch_code or generate_batch_code(
             db, line_item.rm_id, payload.actual_delivery
         )
 

@@ -428,10 +428,13 @@ All routes are prefixed with `/api/v1/`.
 
 | File | Description |
 |------|-------------|
+| `1a9733c78095_initial_migration.py` | Original schema (legacy, kept for chain integrity) |
+| `392ac3c5e398_add_reorder_level_to_product.py` | Legacy addition (kept for chain integrity) |
 | `0001_v31_schema_rebuild.py` | Full V3.1 schema (14 core tables) |
 | `0002_add_forecast_working.py` | Forecast editing table |
 | `0003_schema_improvements.py` | Field refinements |
 | `0004_storage_locations_and_consumption.py` | Storage locations, inventory transactions, consumption approvals + seeds 5 default locations |
+| `0005_add_performance_indexes.py` | Composite indexes for FIFO batches, sales history, and PO line items |
 
 ### Table Relationship Summary
 

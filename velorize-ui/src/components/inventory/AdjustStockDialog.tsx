@@ -19,7 +19,7 @@ import {
   Alert,
 } from '@mui/material';
 import toast from 'react-hot-toast';
-import { inventoryApi } from '../../utils/apiExtensions';
+import { inventoryApi } from '@/lib/api/apiClient';
 
 interface AdjustStockDialogProps {
   open: boolean;
@@ -122,7 +122,7 @@ export function AdjustStockDialog({ open, onClose, onSuccess }: AdjustStockDialo
         new_soh: calculateNewSOH(),
       };
 
-      await inventoryApi.adjustStock(payload);
+      await inventoryApi.adjust(Number(formData.product_id), payload as unknown as Parameters<typeof inventoryApi.adjust>[1]);
       toast.success('Stock adjusted successfully');
       onSuccess();
       handleClose();

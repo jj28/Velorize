@@ -15,7 +15,7 @@ import {
   Box,
 } from '@mui/material';
 import toast from 'react-hot-toast';
-import { aopApi } from '../../utils/apiExtensions';
+import { aopTargetsApi } from '@/lib/api/apiClient';
 
 interface AddTargetDialogProps {
   open: boolean;
@@ -96,7 +96,7 @@ export function AddTargetDialog({ open, onClose, onSuccess }: AddTargetDialogPro
         status: 'active',
       };
 
-      await aopApi.createTarget(payload);
+      await aopTargetsApi.create(payload);
       toast.success('AOP target created successfully');
       onSuccess();
       handleClose();

@@ -14,7 +14,7 @@ import {
   MenuItem,
 } from '@mui/material';
 import toast from 'react-hot-toast';
-import { marketingApi } from '../../utils/apiExtensions';
+import { demandEventsApi } from '@/lib/api/apiClient';
 
 interface AddEventDialogProps {
   open: boolean;
@@ -99,7 +99,7 @@ export function AddEventDialog({ open, onClose, onSuccess }: AddEventDialogProps
         status: 'planned',
       };
 
-      await marketingApi.createEvent(payload);
+      await demandEventsApi.create(payload);
       toast.success('Marketing event created successfully');
       onSuccess();
       handleClose();

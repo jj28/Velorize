@@ -1,5 +1,6 @@
 """P4: Coverage & Status — FIFO day-stepping to compute coverage days."""
 
+from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import List, Optional
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.models.raw_material import RawMaterial
 from app.models.inventory_batch import InventoryBatch
 from app.models.purchase_order import PurchaseOrder, POLineItem
+from app.models.rm_supplier import RMSupplier
 from app.schemas.computed import CoverageStatusItem, CoverageWeekItem, CoverageWeeklyView
 from .base import BaseService
 from .bom_explosion_service import BOMExplosionService
@@ -20,118 +22,95 @@ class CoverageService(BaseService):
     """Compute how many days each RM's stock will last using FIFO day-stepping."""
 
     def compute_all(self) -> List[CoverageStatusItem]:
-        """Coverage status for all active RMs with stock or requirements."""
+        """Coverage status for all active RMs — batch-optimized.
+
+        Runs BOM explosion once and batch-fetches GIT + lead times
+        instead of per-RM queries.
+        """
         stmt = select(RawMaterial).where(RawMaterial.is_active == True)
-        rms = self.db.execute(stmt).scalars().all()
+        rms = list(self.db.execute(stmt).scalars().all())
+        if not rms:
+            return []
+
+        today = date.today()
+        rm_ids = [rm.id for rm in rms]
+
+        # Single BOM explosion for week 1 — build per-RM lookup
+        bom_svc = BOMExplosionService(self.db)
+        all_reqs = bom_svc.explode(weeks=1)
+        weekly_req_map: dict[int, Decimal] = defaultdict(Decimal)
+        for r in all_reqs:
+            weekly_req_map[r.rm_id] += r.total_requirement
+
+        # Batch-fetch GIT quantities
+        git_map = self._get_git_qty_batch(rm_ids)
+
+        # Batch-fetch lead times
+        lead_time_map = self._get_lead_time_batch(rm_ids)
+
+        # Preload parameters for status classification
+        self._preload_parameters()
+
+        profile_svc = ProfileService(self.db)
+        profile = profile_svc.resolve_profile(today)
 
         results = []
         for rm in rms:
-            item = self.compute_coverage(rm.id)
-            if item:
-                results.append(item)
-        return results
-
-    def compute_coverage(self, rm_id: int) -> Optional[CoverageStatusItem]:
-        """FIFO day-stepping coverage for a single RM.
-
-        1. Get Unrestricted batches ordered by expiry_date ASC (FIFO)
-        2. Get daily demand from BOM explosion + profile distribution
-        3. Step day-by-day, consuming from earliest-expiry batch first
-        4. Count days until stock exhausted
-        """
-        rm = self.db.get(RawMaterial, rm_id)
-        if not rm:
-            return None
-
-        today = date.today()
-
-        # Get available batches (FIFO: earliest expiry first, NULL expiry last)
-        batches = self._get_available_batches(rm_id, today)
-        total_available = sum((b.quantity_remaining for b in batches), Decimal("0"))
-
-        # Get weekly requirement for this RM from BOM explosion
-        weekly_req = self._get_weekly_requirement(rm_id)
-
-        # GIT: goods in transit from open POs
-        git_qty = self._get_git_qty(rm_id)
-
-        if weekly_req <= 0:
+            batches = self._get_available_batches(rm.id, today)
+            total_available = sum((b.quantity_remaining for b in batches), Decimal("0"))
+            weekly_req = weekly_req_map.get(rm.id, Decimal("0"))
+            git_qty = git_map.get(rm.id, Decimal("0"))
+            lead_time = lead_time_map.get(rm.id, 0)
             earliest_expiry = self._find_earliest_expiry(batches)
-            lead_time = self._get_lead_time(rm_id)
 
-            # Coverage after GIT
-            coverage_after_git = 999
+            if weekly_req <= 0:
+                results.append(CoverageStatusItem(
+                    rm_id=rm.id, rm_name=rm.rm_name, rm_sku=rm.rm_sku,
+                    category=rm.category, available_stock=total_available,
+                    weekly_requirement=Decimal("0"), daily_usage_today=Decimal("0"),
+                    coverage_days=999, git_qty=git_qty, coverage_after_git_days=999,
+                    lead_time_days=lead_time, status="OK",
+                    earliest_expiry=earliest_expiry,
+                ))
+                continue
 
-            return CoverageStatusItem(
-                rm_id=rm_id,
-                rm_name=rm.rm_name,
-                rm_sku=rm.rm_sku,
-                category=rm.category,
-                available_stock=total_available,
-                weekly_requirement=Decimal("0"),
-                daily_usage_today=Decimal("0"),
-                coverage_days=999,
-                git_qty=git_qty,
+            daily_usage = weekly_req * profile.get(today.weekday(), Decimal("1") / Decimal("7"))
+            coverage_days = self._fifo_day_step(batches, weekly_req, today, profile_svc)
+
+            coverage_after_git = coverage_days
+            if git_qty > 0:
+                coverage_after_git = self._fifo_day_step_with_git(
+                    batches, weekly_req, today, profile_svc, git_qty
+                )
+
+            critical_days = self.get_parameter_int(
+                "coverage_critical_days", scope_type="category",
+                scope_id=rm.category, default=1,
+            )
+            low_days = self.get_parameter_int(
+                "coverage_low_days", scope_type="category",
+                scope_id=rm.category, default=3,
+            )
+
+            if coverage_days <= critical_days:
+                status = "CRITICAL"
+            elif coverage_days <= low_days:
+                status = "LOW"
+            else:
+                status = "OK"
+
+            results.append(CoverageStatusItem(
+                rm_id=rm.id, rm_name=rm.rm_name, rm_sku=rm.rm_sku,
+                category=rm.category, available_stock=total_available,
+                weekly_requirement=weekly_req.quantize(Decimal("0.001")),
+                daily_usage_today=daily_usage.quantize(Decimal("0.001")),
+                coverage_days=coverage_days, git_qty=git_qty,
                 coverage_after_git_days=coverage_after_git,
-                lead_time_days=lead_time,
-                status="OK",
+                lead_time_days=lead_time, status=status,
                 earliest_expiry=earliest_expiry,
-            )
+            ))
 
-        # Profile-based daily distribution
-        profile_svc = ProfileService(self.db)
-        profile = profile_svc.resolve_profile(today)
-        daily_usage = weekly_req * profile.get(today.weekday(), Decimal("1") / Decimal("7"))
-
-        # FIFO day-stepping for current stock
-        coverage_days = self._fifo_day_step(batches, weekly_req, today, profile_svc)
-
-        # FIFO day-stepping for stock + GIT
-        coverage_after_git = coverage_days
-        if git_qty > 0:
-            coverage_after_git = self._fifo_day_step_with_git(
-                batches, weekly_req, today, profile_svc, git_qty
-            )
-
-        # Status classification
-        critical_days = self.get_parameter_int(
-            "coverage_critical_days",
-            scope_type="category",
-            scope_id=rm.category,
-            default=1,
-        )
-        low_days = self.get_parameter_int(
-            "coverage_low_days",
-            scope_type="category",
-            scope_id=rm.category,
-            default=3,
-        )
-
-        if coverage_days <= critical_days:
-            status = "CRITICAL"
-        elif coverage_days <= low_days:
-            status = "LOW"
-        else:
-            status = "OK"
-
-        earliest_expiry = self._find_earliest_expiry(batches)
-        lead_time = self._get_lead_time(rm_id)
-
-        return CoverageStatusItem(
-            rm_id=rm_id,
-            rm_name=rm.rm_name,
-            rm_sku=rm.rm_sku,
-            category=rm.category,
-            available_stock=total_available,
-            weekly_requirement=weekly_req.quantize(Decimal("0.001")),
-            daily_usage_today=daily_usage.quantize(Decimal("0.001")),
-            coverage_days=coverage_days,
-            git_qty=git_qty,
-            coverage_after_git_days=coverage_after_git,
-            lead_time_days=lead_time,
-            status=status,
-            earliest_expiry=earliest_expiry,
-        )
+        return results
 
     def compute_weekly(self, weeks: int = 3) -> List[CoverageWeeklyView]:
         """Rolling multi-week coverage projection per RM.
@@ -149,17 +128,21 @@ class CoverageService(BaseService):
         # Single BOM explosion across all weeks — build per-(rm_id, week_start) lookup
         bom_svc = BOMExplosionService(self.db)
         all_reqs = bom_svc.explode(weeks=weeks)
-        from collections import defaultdict
         req_lookup: dict[tuple[int, date], Decimal] = defaultdict(Decimal)
         for r in all_reqs:
             req_lookup[(r.rm_id, r.week_start_date)] += r.total_requirement
+
+        rm_ids = [rm.id for rm in rms]
+        git_map = self._get_git_qty_batch(rm_ids)
+        lead_time_map = self._get_lead_time_batch(rm_ids)
+        self._preload_parameters()
 
         results = []
         for rm in rms:
             batches = self._get_available_batches(rm.id, today)
             total_stock = sum((b.quantity_remaining for b in batches), Decimal("0"))
-            git_total = self._get_git_qty(rm.id)
-            lead_time = self._get_lead_time(rm.id)
+            git_total = git_map.get(rm.id, Decimal("0"))
+            lead_time = lead_time_map.get(rm.id, 0)
             earliest_expiry = self._find_earliest_expiry(batches)
 
             week_items = []
@@ -248,24 +231,28 @@ class CoverageService(BaseService):
         )
         return list(self.db.execute(stmt).scalars().all())
 
-    def _get_git_qty(self, rm_id: int) -> Decimal:
-        """Get Goods in Transit: SUM(ordered - received) from open PO lines."""
+    def _get_git_qty_batch(self, rm_ids: list[int]) -> dict[int, Decimal]:
+        """Batch-fetch GIT quantities for multiple RMs in one query."""
+        if not rm_ids:
+            return {}
         stmt = (
             select(
+                POLineItem.rm_id,
                 func.coalesce(
                     func.sum(POLineItem.ordered_qty - func.coalesce(POLineItem.received_qty, 0)),
                     0,
-                )
+                ),
             )
             .join(PurchaseOrder, POLineItem.po_id == PurchaseOrder.id)
             .where(
-                POLineItem.rm_id == rm_id,
+                POLineItem.rm_id.in_(rm_ids),
                 PurchaseOrder.status.in_(["submitted", "confirmed"]),
                 POLineItem.line_status.in_(["ordered", "partial"]),
             )
+            .group_by(POLineItem.rm_id)
         )
-        result = self.db.execute(stmt).scalar()
-        return Decimal(str(result)) if result else Decimal("0")
+        rows = self.db.execute(stmt).all()
+        return {rm_id: Decimal(str(total)) for rm_id, total in rows}
 
     def _fifo_day_step(self, batches, weekly_req, today, profile_svc, extra_stock=Decimal("0")) -> int:
         """FIFO day-stepping: count days until stock exhausted."""
@@ -323,28 +310,17 @@ class CoverageService(BaseService):
                 return b.expiry_date
         return None
 
-    def _get_weekly_requirement(self, rm_id: int) -> Decimal:
-        """Get the first-week total requirement for this RM from BOM explosion."""
-        bom_svc = BOMExplosionService(self.db)
-        results = bom_svc.explode(weeks=1)
-        total = Decimal("0")
-        for r in results:
-            if r.rm_id == rm_id:
-                total += r.total_requirement
-        return total
-
-    def _get_lead_time(self, rm_id: int) -> int:
-        """Get preferred supplier lead time for this RM."""
-        from app.models.rm_supplier import RMSupplier
-
+    def _get_lead_time_batch(self, rm_ids: list[int]) -> dict[int, int]:
+        """Batch-fetch preferred supplier lead times for multiple RMs."""
+        if not rm_ids:
+            return {}
         stmt = (
-            select(RMSupplier.lead_time_days)
+            select(RMSupplier.rm_id, RMSupplier.lead_time_days)
             .where(
-                RMSupplier.rm_id == rm_id,
+                RMSupplier.rm_id.in_(rm_ids),
                 RMSupplier.is_preferred == True,
                 RMSupplier.effective_to.is_(None),
             )
-            .limit(1)
         )
-        result = self.db.execute(stmt).scalar()
-        return result or 0
+        rows = self.db.execute(stmt).all()
+        return {rm_id: lt for rm_id, lt in rows}

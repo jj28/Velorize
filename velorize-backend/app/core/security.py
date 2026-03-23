@@ -51,34 +51,3 @@ def verify_token(token: str) -> Optional[str]:
         return username
     except JWTError:
         return None
-
-
-def create_password_reset_token(email: str) -> str:
-    """Create a password reset token."""
-    delta = timedelta(hours=24)  # Reset token valid for 24 hours
-    now = datetime.utcnow()
-    expires = now + delta
-    exp = expires.timestamp()
-    encoded_jwt = jwt.encode(
-        {"exp": exp, "nbf": now, "sub": email, "type": "reset"},
-        settings.SECRET_KEY,
-        algorithm=settings.ALGORITHM,
-    )
-    return encoded_jwt
-
-
-def verify_password_reset_token(token: str) -> Optional[str]:
-    """Verify password reset token and return email."""
-    try:
-        payload = jwt.decode(
-            token, 
-            settings.SECRET_KEY, 
-            algorithms=[settings.ALGORITHM]
-        )
-        token_type = payload.get("type")
-        if token_type != "reset":
-            return None
-        email: str = payload.get("sub")
-        return email
-    except JWTError:
-        return None
